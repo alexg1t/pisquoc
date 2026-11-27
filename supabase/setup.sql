@@ -1,4 +1,5 @@
--- PisquOC: setup completo (0001_schema + 0002_views_rls_storage). Ejecutar una vez en el SQL Editor.
+-- PisquOC: setup completo (migraciones 0001 a 0006 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
+-- en lugar de las migraciones, nunca además de ellas. Luego: npx tsx scripts/set-cron-config.mts <url de la app>.
 
 -- PisquOC: esquema (specs/001-pisquoc-mvp/data-model.md)
 -- La tabla missions es un ESPEJO del programa onchain para la UI; status, montos y plazos
@@ -151,7 +152,7 @@ create table follows (
   primary key (profile_id, mission_id)
 );
 
-create or replace function touch_updated_at() returns trigger language plpgsql as $$
+create or replace function touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end $$;
 create trigger missions_touch before update on missions for each row execute function touch_updated_at();
 
@@ -223,3 +224,56 @@ values ('deliveries', 'deliveries', true, 52428800),
        ('licenses', 'licenses', false, 10485760)
 on conflict (id) do nothing;
 -- Sin políticas de escritura en storage.objects: las subidas usan URLs firmadas que emite el servidor.
+
+-- Reloj del sistema (constitución VI): pg_cron llama a la app con pg_net.
+-- La URL y el secreto viven en Vault. Se cargan con set_cron_config(url, secret), que solo puede
+-- ejecutar la service role (desde el servidor, por la API). Así el secreto nunca pasa por el SQL Editor.
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+
+create or replace function public.call_app(path text) returns void
+language plpgsql security definer set search_path = public, extensions, vault as $$
+declare
+  base text := (select decrypted_secret from vault.decrypted_secrets where name = 'app_url');
+  secret text := (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret');
+begin
+  if base is null or secret is null then return; end if;
+  perform net.http_post(
+    url := base || path,
+    headers := jsonb_build_object('content-type', 'application/json', 'x-cron-secret', secret),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+end $$;
+
+create or replace function public.set_cron_config(p_url text, p_secret text) returns void
+language plpgsql security definer set search_path = public, vault as $$
+declare sid uuid;
+begin
+  select s.id into sid from vault.secrets s where s.name = 'app_url';
+  if sid is null then perform vault.create_secret(p_url, 'app_url'); else perform vault.update_secret(sid, p_url); end if;
+  select s.id into sid from vault.secrets s where s.name = 'cron_secret';
+  if sid is null then perform vault.create_secret(p_secret, 'cron_secret'); else perform vault.update_secret(sid, p_secret); end if;
+end $$;
+
+-- Ninguna de las dos funciones se expone a anon/authenticated por la API.
+revoke all on function public.call_app(text) from public, anon, authenticated;
+revoke all on function public.set_cron_config(text, text) from public, anon, authenticated;
+grant execute on function public.set_cron_config(text, text) to service_role;
+
+select cron.schedule('pisquoc-tick', '* * * * *', $$ select public.call_app('/api/cron/tick') $$);
+select cron.schedule('pisquoc-alerts', '7 * * * *', $$ select public.call_app('/api/cron/alerts') $$);
+
+-- Indexes for the foreign keys the app filters or joins on (0004).
+create index if not exists deliveries_mission_idx on deliveries(mission_id);
+create index if not exists delivery_files_delivery_idx on delivery_files(delivery_id);
+create index if not exists missions_pilot_idx on missions(pilot_id);
+create index if not exists missions_creator_idx on missions(creator_id);
+create index if not exists mission_events_related_idx on mission_events(related_event_id);
+
+-- Explicit grants (0005). New projects do not grant table privileges to the API roles by default.
+grant select, insert, update, delete on all tables in schema public to service_role;
+alter default privileges for role postgres in schema public
+  grant select, insert, update, delete on tables to service_role;
+grant select on missions, deliveries, delivery_files, mission_events, alerts to anon, authenticated;

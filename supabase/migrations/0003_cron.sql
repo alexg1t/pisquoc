@@ -1,12 +1,11 @@
 -- Reloj del sistema (constitución VI): pg_cron llama a la app con pg_net.
--- Antes de aplicar, guardar en Vault la URL pública y el secreto:
---   select vault.create_secret('https://TU-APP.vercel.app', 'app_url');
---   select vault.create_secret('<CRON_SECRET>', 'cron_secret');
+-- La URL y el secreto viven en Vault. Se cargan con set_cron_config(url, secret), que solo puede
+-- ejecutar la service role (desde el servidor, por la API). Así el secreto nunca pasa por el SQL Editor.
 
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
-create or replace function call_app(path text) returns void
+create or replace function public.call_app(path text) returns void
 language plpgsql security definer set search_path = public, extensions, vault as $$
 declare
   base text := (select decrypted_secret from vault.decrypted_secrets where name = 'app_url');
@@ -21,5 +20,20 @@ begin
   );
 end $$;
 
-select cron.schedule('pisquoc-tick', '* * * * *', $$ select call_app('/api/cron/tick') $$);
-select cron.schedule('pisquoc-alerts', '7 * * * *', $$ select call_app('/api/cron/alerts') $$);
+create or replace function public.set_cron_config(p_url text, p_secret text) returns void
+language plpgsql security definer set search_path = public, vault as $$
+declare sid uuid;
+begin
+  select s.id into sid from vault.secrets s where s.name = 'app_url';
+  if sid is null then perform vault.create_secret(p_url, 'app_url'); else perform vault.update_secret(sid, p_url); end if;
+  select s.id into sid from vault.secrets s where s.name = 'cron_secret';
+  if sid is null then perform vault.create_secret(p_secret, 'cron_secret'); else perform vault.update_secret(sid, p_secret); end if;
+end $$;
+
+-- Ninguna de las dos funciones se expone a anon/authenticated por la API.
+revoke all on function public.call_app(text) from public, anon, authenticated;
+revoke all on function public.set_cron_config(text, text) from public, anon, authenticated;
+grant execute on function public.set_cron_config(text, text) to service_role;
+
+select cron.schedule('pisquoc-tick', '* * * * *', $$ select public.call_app('/api/cron/tick') $$);
+select cron.schedule('pisquoc-alerts', '7 * * * *', $$ select public.call_app('/api/cron/alerts') $$);

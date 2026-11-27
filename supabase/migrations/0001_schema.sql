@@ -149,6 +149,6 @@ create table follows (
   primary key (profile_id, mission_id)
 );
 
-create or replace function touch_updated_at() returns trigger language plpgsql as $$
+create or replace function touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end $$;
 create trigger missions_touch before update on missions for each row execute function touch_updated_at();

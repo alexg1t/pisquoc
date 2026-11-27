@@ -80,16 +80,17 @@ OPERATOR_SECRET_KEY=... npx tsx scripts/smoke-devnet.mts                 # requi
 El operador necesita USDC de devnet (faucet de Circle, mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) para el
 fondo de demo.
 
-**Supabase:** aplicar `supabase/migrations/*.sql` (`supabase db push` o el editor SQL). Antes de `0003_cron.sql`, guardar
-en Vault `app_url` y `cron_secret`.
+**Supabase:** aplicar `supabase/migrations/*.sql` (`supabase db push` o el editor SQL). Los jobs de pg_cron no hacen
+nada hasta que Vault tenga `app_url` y `cron_secret`: cargarlos con `npx tsx scripts/set-cron-config.mts <url de la app>`
+(usa la service role y `CRON_SECRET` de `.env.local`).
 
 ## Deploy en Vercel
 
 1. `npx vercel link` y luego `npx vercel env add` para cada variable de `.env.example`. Las `NEXT_PUBLIC_*` también hacen
    falta en el build.
 2. `npx vercel --prod`.
-3. En Supabase, actualizar `app_url` en Vault a la URL de producción. pg_cron llama cada minuto a `/api/cron/tick` y cada
-   hora a `/api/cron/alerts`.
+3. `npx tsx scripts/set-cron-config.mts https://<url de producción>`. `CRON_SECRET` debe ser el mismo en Vercel. pg_cron
+   llama cada minuto a `/api/cron/tick` y cada hora a `/api/cron/alerts`.
 
 ## Guion de la demo (≈ 5 min)
 
