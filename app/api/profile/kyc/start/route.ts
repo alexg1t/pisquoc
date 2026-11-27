@@ -10,7 +10,7 @@ export const POST = route(async (req: Request) => {
   const user = await requireUser(req);
   const mode = new URL(req.url).searchParams.get("mode") === "pollar" ? "pollar" : "simulated";
   if (mode === "simulated" && (user.kyc_status === "none" || user.kyc_status === "rejected")) {
-    await db().from("profiles").update({ kyc_status: "pending" }).eq("id", user.id);
+    await db().from("profiles").update({ kyc_status: "pending" }).eq("id", user.id).throwOnError();
   }
   return json({ mode });
 });

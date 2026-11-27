@@ -14,7 +14,7 @@ const Body = z.object({ choice: z.enum(["refund", "reassign"]), targetMissionId:
 export const POST = route(async (req: Request, { params }: { params: Promise<{ eventId: string }> }) => {
   const user = await requireUser(req);
   const b = await parseBody(req, Body);
-  const { data: donation } = await db().from("mission_events").select("*").eq("id", (await params).eventId).maybeSingle();
+  const { data: donation } = await db().from("mission_events").select("*").eq("id", (await params).eventId).maybeSingle().throwOnError();
   if (!donation || donation.type !== "donation" || donation.status !== "confirmed") throw new ApiError(404, "NOT_FOUND", "Donación no encontrada");
   if (donation.actor_id !== user.id) throw new ApiError(403, "NOT_DONOR", "Solo el donante decide");
   const m = await loadMission(donation.mission_id);
@@ -65,12 +65,12 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ e
     });
   }
   await processPending([event.id]);
-  const { data } = await db().from("mission_events").select("*").eq("id", event.id).single();
+  const { data } = await db().from("mission_events").select("*").eq("id", event.id).single().throwOnError();
   if (b.choice === "reassign" && data?.status === "confirmed") {
     await db()
       .from("mission_events")
       .update({ status: "confirmed", confirmed_at: new Date().toISOString(), tx_signature: data.tx_signature })
-      .eq("idempotency_key", `donation:reassign:${donation.id}`);
+      .eq("idempotency_key", `donation:reassign:${donation.id}`).throwOnError();
   }
   return json(ser({ event: data }));
 });

@@ -13,14 +13,16 @@ const ACTIVE = ["funding", "available", "in_flight", "in_review", "processing_or
 export const POST = route(async (req: Request) => {
   if (req.headers.get("x-cron-secret") !== env("CRON_SECRET")) throw new ApiError(401, "UNAUTHORIZED", "No autorizado");
 
-  const { data: active } = await db().from("missions").select("id").in("status", ACTIVE).limit(200);
+  const { data: active, error: e1 } = await db().from("missions").select("id").in("status", ACTIVE).limit(200);
+  if (e1) throw e1;
   await syncMissions((active ?? []).map((m) => m.id));
 
   const now = new Date().toISOString();
-  const { data: due } = await db()
+  const { data: due, error: e2 } = await db()
     .from("missions")
     .select("id,status,funding_deadline,flight_deadline,ortho_deadline,review_deadline,funded_usdc,goal_usdc,pilot_id,profiles:pilot_id(solana_address)")
     .in("status", ACTIVE);
+  if (e2) throw e2;
 
   let queued = 0;
   for (const m of due ?? []) {
@@ -48,7 +50,7 @@ export const POST = route(async (req: Request) => {
         .eq("review_status", "pending")
         .order("submitted_at", { ascending: false })
         .limit(1)
-        .maybeSingle();
+        .maybeSingle().throwOnError();
       if (d) {
         await createEvent({
           mission_id: m.id,

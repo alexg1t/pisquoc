@@ -88,6 +88,6 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
     }
   }
 
-  const { data } = await db().from("mission_events").select("*").eq("id", event.id).single();
+  const { data } = await db().from("mission_events").select("*").eq("id", event.id).single().throwOnError();
   return json(ser({ event: data }));
 });

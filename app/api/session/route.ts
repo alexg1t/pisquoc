@@ -9,7 +9,7 @@ export const POST = route(async (req: Request) => {
   const profile = await requireUser(req);
   const { displayName } = await parseBody(req, Body);
   if (displayName && displayName !== profile.display_name) {
-    await db().from("profiles").update({ display_name: displayName }).eq("id", profile.id);
+    await db().from("profiles").update({ display_name: displayName }).eq("id", profile.id).throwOnError();
     profile.display_name = displayName;
   }
   return json({ profile });

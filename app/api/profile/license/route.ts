@@ -22,6 +22,6 @@ export const POST = route(async (req: Request) => {
   const user = await requireUser(req);
   const { path } = await parseBody(req, Submit);
   if (!path.startsWith(`${user.id}/`)) throw new ApiError(400, "BAD_PATH", "Archivo inválido");
-  await db().from("profiles").update({ license_file_path: path, license_status: "pending" }).eq("id", user.id);
+  await db().from("profiles").update({ license_file_path: path, license_status: "pending" }).eq("id", user.id).throwOnError();
   return json({ ok: true });
 });

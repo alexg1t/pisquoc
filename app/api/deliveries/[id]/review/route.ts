@@ -14,18 +14,18 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   const user = await requireUser(req);
   const deliveryId = (await params).id;
   const b = await parseBody(req, Body);
-  const { data: d } = await db().from("deliveries").select("*").eq("id", deliveryId).maybeSingle();
+  const { data: d } = await db().from("deliveries").select("*").eq("id", deliveryId).maybeSingle().throwOnError();
   if (!d) throw new ApiError(404, "NOT_FOUND", "Entrega no encontrada");
   const m = await loadMission(d.mission_id);
   if (m.creator_id !== user.id) throw new ApiError(403, "NOT_CREATOR", "Solo quien creó la misión revisa la entrega");
   if (d.review_status !== "pending" || !["in_review", "in_review_ortho"].includes(m.status)) {
     throw new ApiError(409, "NOT_REVIEWABLE", "Esta entrega ya no está en revisión");
   }
-  const { data: pilot } = await db().from("profiles").select("solana_address").eq("id", m.pilot_id).single();
+  const { data: pilot } = await db().from("profiles").select("solana_address").eq("id", m.pilot_id).single().throwOnError();
 
   let eventId: string;
   if (b.decision === "approve") {
-    const { data: delivEvent } = await db().from("mission_events").select("id").eq("idempotency_key", keys.delivery(d.id)).maybeSingle();
+    const { data: delivEvent } = await db().from("mission_events").select("id").eq("idempotency_key", keys.delivery(d.id)).maybeSingle().throwOnError();
     const { event } = await createEvent({
       mission_id: m.id,
       type: "approval",
@@ -50,6 +50,6 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
     eventId = event.id;
   }
   await processPending([eventId]);
-  const { data } = await db().from("mission_events").select("*").eq("id", eventId).single();
+  const { data } = await db().from("mission_events").select("*").eq("id", eventId).single().throwOnError();
   return json(ser({ event: data }));
 });

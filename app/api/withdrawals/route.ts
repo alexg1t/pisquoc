@@ -10,7 +10,7 @@ const Body = z.object({ amountUsdc: z.string().regex(/^\d+$/), destination: z.en
 export const POST = route(async (req: Request) => {
   const user = await requireUser(req);
   const b = await parseBody(req, Body);
-  const { data: m } = await db().from("missions").select("id").eq("id", b.missionId).eq("pilot_id", user.id).maybeSingle();
+  const { data: m } = await db().from("missions").select("id").eq("id", b.missionId).eq("pilot_id", user.id).maybeSingle().throwOnError();
   if (!m) throw new ApiError(403, "NOT_PILOT", "Solo puedes retirar pagos de tus misiones");
   const { event } = await createEvent({
     mission_id: b.missionId,

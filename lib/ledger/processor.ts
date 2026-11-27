@@ -7,7 +7,7 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { db } from "@/lib/supabase/server";
-import { fromProgramError } from "@/lib/api/http";
+import { ApiError, fromProgramError } from "@/lib/api/http";
 import { operatorSigner, sendIxs, signatureStatus, usdcMint, withRpc } from "@/lib/solana/client";
 import { donationPda, missionPda } from "@/lib/solana/pda";
 import * as ix from "@/lib/solana/instructions";
@@ -78,15 +78,15 @@ async function alreadyApplied(e: MissionEvent): Promise<boolean> {
 async function onConfirmed(e: MissionEvent) {
   const deliveryId = e.payload.delivery_id as string | undefined;
   if (deliveryId && (e.type === "approval" || e.type === "auto_approval")) {
-    await db().from("deliveries").update({ review_status: e.type === "approval" ? "approved" : "auto_approved", reviewed_at: new Date().toISOString() }).eq("id", deliveryId);
+    await db().from("deliveries").update({ review_status: e.type === "approval" ? "approved" : "auto_approved", reviewed_at: new Date().toISOString() }).eq("id", deliveryId).throwOnError();
   }
   if (deliveryId && e.type === "rejection") {
-    await db().from("deliveries").update({ review_status: "rejected", reject_reason: e.payload.reason ?? null, reviewed_at: new Date().toISOString() }).eq("id", deliveryId);
+    await db().from("deliveries").update({ review_status: "rejected", reject_reason: e.payload.reason ?? null, reviewed_at: new Date().toISOString() }).eq("id", deliveryId).throwOnError();
   }
 }
 
 async function setStatus(id: string, patch: Partial<MissionEvent> & { confirmed_at?: string }) {
-  await db().from("mission_events").update(patch).eq("id", id);
+  await db().from("mission_events").update(patch).eq("id", id).throwOnError();
 }
 
 export async function processEvent(e: MissionEvent): Promise<MissionEvent["status"]> {
@@ -113,7 +113,7 @@ export async function processEvent(e: MissionEvent): Promise<MissionEvent["statu
     .update({ status: "sending", attempts: e.attempts + 1 })
     .eq("id", e.id)
     .in("status", ["pending", "failed"])
-    .select("id");
+    .select("id").throwOnError();
   if (!claimed?.length) return e.status;
 
   try {
@@ -143,13 +143,20 @@ export async function processEvent(e: MissionEvent): Promise<MissionEvent["statu
 export async function processPending(ids?: string[], limit = 15) {
   let q = db().from("mission_events").select("*").in("status", ["pending", "failed", "sending"]).lt("attempts", MAX_ATTEMPTS).order("created_at").limit(limit);
   if (ids) q = q.in("id", ids);
-  const { data } = await q;
+  const { data, error } = await q;
+  if (error) {
+    if (!ids) throw error;
+    // Inline: la ruta ya guardó sus filas. Si devolvemos 500 el usuario reintenta y duplica; el tick reintenta solo.
+    console.error(error);
+    return {};
+  }
   const results: Record<string, string> = {};
   for (const e of (data ?? []) as MissionEvent[]) {
     try {
       results[e.id] = await processEvent(e);
     } catch (err) {
-      if (ids) throw err;
+      if (ids && err instanceof ApiError) throw err; // error del programa: el usuario tiene que verlo
+      console.error(err);
       results[e.id] = "failed";
     }
   }

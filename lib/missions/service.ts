@@ -30,7 +30,7 @@ export type MissionRow = {
 
 export async function loadMission(id: string): Promise<MissionRow> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(400, "BAD_ID", "Id inválido");
-  const { data } = await db().from("missions").select("*").eq("id", id).maybeSingle();
+  const { data } = await db().from("missions").select("*").eq("id", id).maybeSingle().throwOnError();
   if (!data) throw new ApiError(404, "NOT_FOUND", "Misión no encontrada");
   return data as MissionRow;
 }

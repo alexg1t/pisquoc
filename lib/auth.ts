@@ -31,7 +31,7 @@ export async function requireUser(req: Request): Promise<Profile> {
   const demo = req.headers.get("x-demo-user");
   if (demo) {
     if (!demoLoginEnabled() || !demo.startsWith("demo:")) throw new ApiError(401, "UNAUTHENTICATED", "Inicia sesión");
-    const { data } = await db().from("profiles").select("*").eq("pollar_user_id", demo).maybeSingle();
+    const { data } = await db().from("profiles").select("*").eq("pollar_user_id", demo).maybeSingle().throwOnError();
     if (data) return data as Profile;
     if (demo !== "demo:admin") throw new ApiError(401, "UNAUTHENTICATED", "Usuario de demo inexistente: carga la demo");
     // Arranque de la demo: el admin demo se crea solo (luego crea al resto con el seed).
@@ -50,7 +50,7 @@ export async function requireUser(req: Request): Promise<Profile> {
   const user = await verifyPollarToken(token);
   if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Tu sesión expiró, vuelve a iniciar sesión");
 
-  const { data: existing } = await db().from("profiles").select("*").eq("pollar_user_id", user.userId).maybeSingle();
+  const { data: existing } = await db().from("profiles").select("*").eq("pollar_user_id", user.userId).maybeSingle().throwOnError();
   const hint = req.headers.get("x-solana-address") ?? "";
   let address = existing?.solana_address as string | undefined;
   if (!address || (hint && hint !== address)) {

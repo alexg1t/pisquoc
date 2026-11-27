@@ -15,6 +15,6 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   const patch: Record<string, string> = {};
   if (b.kyc) patch.kyc_status = b.kyc;
   if (b.license) patch.license_status = b.license;
-  await db().from("profiles").update(patch).eq("id", (await params).id);
+  await db().from("profiles").update(patch).eq("id", (await params).id).throwOnError();
   return json({ ok: true });
 });

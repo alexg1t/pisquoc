@@ -7,7 +7,7 @@ export const GET = route(async (req: Request) => {
   const { data } = await db()
     .from("profiles")
     .select("id,display_name,email,kyc_status,license_status,license_file_path")
-    .or("kyc_status.eq.pending,license_status.eq.pending");
+    .or("kyc_status.eq.pending,license_status.eq.pending").throwOnError();
   const withUrls = await Promise.all(
     (data ?? []).map(async (p) => ({
       ...p,

@@ -35,6 +35,6 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
     if (e instanceof ApiError && e.code === "INVALID_STATE") throw new ApiError(409, "MISSION_TAKEN", "Otro piloto tomó la misión");
     throw e;
   }
-  const { data } = await db().from("mission_events").select("*").eq("id", event.id).single();
+  const { data } = await db().from("mission_events").select("*").eq("id", event.id).single().throwOnError();
   return json(ser({ event: data }));
 });

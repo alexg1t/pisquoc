@@ -67,14 +67,14 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
     .eq("actor_id", user.id)
     .order("created_at", { ascending: false })
     .limit(1)
-    .maybeSingle();
+    .maybeSingle().throwOnError();
   const { count } = await db()
     .from("deliveries")
     .select("id", { count: "exact", head: true })
     .eq("mission_id", m.id)
     .eq("pilot_id", user.id)
     .eq("part", b.part)
-    .gte("submitted_at", lastTake?.created_at ?? "1970-01-01");
+    .gte("submitted_at", lastTake?.created_at ?? "1970-01-01").throwOnError();
   const attempt = (count ?? 0) + 1;
   if (attempt > 2) throw new ApiError(409, "NO_MORE_ATTEMPTS", "Ya usaste el reenvío");
   const { data: delivery, error } = await db()
@@ -94,7 +94,7 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   if (error) throw error;
   await db().from("delivery_files").insert(
     files.map((f) => ({ delivery_id: delivery.id, kind: f.kind, storage_path: f.path, mime: f.mime, size_bytes: f.size, sha256: f.sha256 })),
-  );
+  ).throwOnError();
 
   const { event } = await createEvent({
     mission_id: m.id,

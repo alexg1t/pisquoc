@@ -30,7 +30,7 @@ export const POST = route(async (req: Request) => {
   // Perfiles demo con wallets propias (nunca firman: firma el operador).
   const profiles: Record<string, { id: string; solana_address: string }> = {};
   for (const u of DEMO_USERS) {
-    const { data: existing } = await db().from("profiles").select("id,solana_address").eq("pollar_user_id", u.pollar_user_id).maybeSingle();
+    const { data: existing } = await db().from("profiles").select("id,solana_address").eq("pollar_user_id", u.pollar_user_id).maybeSingle().throwOnError();
     if (existing) {
       profiles[u.pollar_user_id] = existing;
       continue;
@@ -46,7 +46,7 @@ export const POST = route(async (req: Request) => {
     const p = locate(a.department, a.province);
     return { source: a.source, hazard: a.hazard, timing: a.timing, department: a.department, province: a.province, district: a.district, ubigeo: p?.ubigeo ?? null, lat: p?.lat ?? null, lng: p?.lng ?? null, url: a.url, raw: a };
   });
-  await db().from("alerts").upsert(alertRows, { onConflict: "source,url,hazard,ubigeo" });
+  await db().from("alerts").upsert(alertRows, { onConflict: "source,url,hazard,ubigeo" }).throwOnError();
 
   // Dos misiones demo financiadas con fiat simulado (quedan "disponibles" para la demo).
   const creator = profiles["demo:creadora"];
@@ -66,7 +66,7 @@ export const POST = route(async (req: Request) => {
       title: s.title, description: "Misión de demostración (plazos cortos).", area, hectares: hectares(area),
       altitude_m: s.type === "mapping" ? 80 : null, overlap_front_pct: s.type === "mapping" ? 75 : null,
       overlap_side_pct: s.type === "mapping" ? 65 : null, goal_usdc: s.goal.toString(), demo: true,
-    });
+    }).throwOnError();
     await sendIxs([await createMissionIx({ missionId: id, kind: s.type, goal: s.goal, creator: creator.solana_address, demo: true, durations: { funding, flight, ortho, review } })]);
     const { event } = await createEvent({
       mission_id: id, type: "donation", instruction: "deposit", actor_id: donor.id, amount_usdc: s.goal,

@@ -53,7 +53,7 @@ export async function syncMissions(ids: string[]): Promise<void> {
 
     let pilotId: string | null = null;
     if (m.pilot !== DEFAULT_PUBKEY) {
-      const { data: p } = await db().from("profiles").select("id").eq("solana_address", m.pilot).maybeSingle();
+      const { data: p } = await db().from("profiles").select("id").eq("solana_address", m.pilot).maybeSingle().throwOnError();
       pilotId = p?.id ?? null;
     }
 
@@ -75,7 +75,7 @@ export async function syncMissions(ids: string[]): Promise<void> {
         review_deadline: ts(m.reviewDeadline),
         synced_at: new Date().toISOString(),
       })
-      .eq("id", row.id);
+      .eq("id", row.id).throwOnError();
   }
 }
 
