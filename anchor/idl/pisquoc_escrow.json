@@ -404,7 +404,7 @@
     {
       "name": "crank_expire",
       "docs": [
-        "Permissionless: aplica los vencimientos de meta, vuelo y ortomosaico."
+        "Permissionless: aplica los vencimientos del pago base, la toma, el vuelo y el ortomosaico."
       ],
       "discriminator": [
         76,
@@ -790,7 +790,7 @@
     {
       "name": "reassign",
       "docs": [
-        "El operador mueve, por pedido del donante, su parte retenida a otra misión en `Funding`."
+        "El operador mueve, por pedido del donante, su parte retenida a otra misión activa, como bono."
       ],
       "discriminator": [
         215,
@@ -1671,6 +1671,16 @@
       "code": 6013,
       "name": "MathOverflow",
       "msg": "Desbordamiento aritmético"
+    },
+    {
+      "code": 6014,
+      "name": "WrongBaseAmount",
+      "msg": "El pago base debe ser exactamente el monto de la misión"
+    },
+    {
+      "code": 6015,
+      "name": "PilotCannotDonate",
+      "msg": "El piloto no puede sumar un bono a su propia misión"
     }
   ],
   "types": [
@@ -1856,6 +1866,10 @@
           {
             "name": "review",
             "type": "i64"
+          },
+          {
+            "name": "take",
+            "type": "i64"
           }
         ]
       }
@@ -1986,6 +2000,14 @@
           },
           {
             "name": "review_secs",
+            "type": "i64"
+          },
+          {
+            "name": "take_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "take_secs",
             "type": "i64"
           },
           {

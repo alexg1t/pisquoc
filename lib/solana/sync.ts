@@ -29,14 +29,18 @@ type Row = {
   flight_deadline: string | null;
   ortho_deadline: string | null;
   funding_deadline: string | null;
+  take_deadline: string | null;
+  failed_at: string | null;
 };
+
+const FAILED = ["funding_failed", "partial"];
 
 /** Lee las cuentas Mission y actualiza el espejo. Registra cambios hechos por terceros. */
 export async function syncMissions(ids: string[]): Promise<void> {
   if (!ids.length) return;
   const { data: rows, error } = await db()
     .from("missions")
-    .select("id,onchain_address,status,pilot_id,review_deadline,flight_deadline,ortho_deadline,funding_deadline")
+    .select("id,onchain_address,status,pilot_id,review_deadline,flight_deadline,ortho_deadline,funding_deadline,take_deadline,failed_at")
     .in("id", ids);
   if (error) throw error;
   const list = (rows ?? []) as Row[];
@@ -73,6 +77,9 @@ export async function syncMissions(ids: string[]): Promise<void> {
         flight_deadline: ts(m.flightDeadline),
         ortho_deadline: ts(m.orthoDeadline),
         review_deadline: ts(m.reviewDeadline),
+        take_deadline: ts(m.takeDeadline),
+        // Desde aquí corre la ventana para reasignar antes de la devolución automática.
+        ...(FAILED.includes(status) && !row.failed_at ? { failed_at: new Date().toISOString() } : {}),
         synced_at: new Date().toISOString(),
       })
       .eq("id", row.id).throwOnError();
@@ -87,12 +94,16 @@ async function recordThirdParty(row: Row, next: string, pilotCleared: boolean) {
   const from = row.status;
   const expired =
     (from === "funding" && next === "funding_failed") ||
+    (from === "available" && next === "funding_failed") ||
     (from === "in_flight" && next === "available" && pilotCleared) ||
     (from === "processing_ortho" && next === "partial");
   if (expired) {
-    const deadline = { funding: row.funding_deadline, in_flight: row.flight_deadline, processing_ortho: row.ortho_deadline }[
-      from as "funding" | "in_flight" | "processing_ortho"
-    ];
+    const deadline = {
+      funding: row.funding_deadline,
+      available: row.take_deadline,
+      in_flight: row.flight_deadline,
+      processing_ortho: row.ortho_deadline,
+    }[from as "funding" | "available" | "in_flight" | "processing_ortho"];
     // Un segundo rechazo también deja in_flight → available: solo es vencimiento si el plazo pasó.
     if (!deadline || Date.parse(deadline) > Date.now()) return;
     await createEvent({

@@ -20,12 +20,12 @@ const missionId = bytes(randomUUID());
 const [mission] = await findMissionPda({ missionId });
 const create = await getCreateMissionInstructionAsync({
   operator, usdcMint: mint, missionId, kind: Kind.QuickReport, goal: 20_000n, creator: address("11111111111111111111111111111112"),
-  demo: true, funding: 300n, flight: 120n, ortho: 180n, review: 120n,
+  demo: true, funding: 300n, flight: 120n, ortho: 180n, review: 120n, take: 600n,
 });
 console.log("create_mission:", explorer(await send([create], operator)));
 const [operatorToken] = await findAssociatedTokenPda({ owner: operator.address, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
 const dep = await getDepositInstructionAsync({
-  operator, mission, operatorToken, usdcMint: mint, donationId: bytes(randomUUID()), amount: 10_000n, donor: operator.address, source: Source.Simulated,
+  operator, mission, operatorToken, usdcMint: mint, donationId: bytes(randomUUID()), amount: 20_000n, donor: operator.address, source: Source.Simulated,
 });
 console.log("deposit:", explorer(await send([dep], operator)));
 const m = await fetchMission(rpc, mission);

@@ -43,6 +43,10 @@ export const PISQUOC_ESCROW_ERROR__INVALID_DURATIONS = 0x177b; // 6011
 export const PISQUOC_ESCROW_ERROR__INVALID_SOURCE = 0x177c; // 6012
 /** MathOverflow: Desbordamiento aritmético */
 export const PISQUOC_ESCROW_ERROR__MATH_OVERFLOW = 0x177d; // 6013
+/** WrongBaseAmount: El pago base debe ser exactamente el monto de la misión */
+export const PISQUOC_ESCROW_ERROR__WRONG_BASE_AMOUNT = 0x177e; // 6014
+/** PilotCannotDonate: El piloto no puede sumar un bono a su propia misión */
+export const PISQUOC_ESCROW_ERROR__PILOT_CANNOT_DONATE = 0x177f; // 6015
 
 export type PisquocEscrowError =
   | typeof PISQUOC_ESCROW_ERROR__ALREADY_SETTLED
@@ -54,8 +58,10 @@ export type PisquocEscrowError =
   | typeof PISQUOC_ESCROW_ERROR__INVALID_STATE
   | typeof PISQUOC_ESCROW_ERROR__MATH_OVERFLOW
   | typeof PISQUOC_ESCROW_ERROR__NOTHING_TO_EXPIRE
+  | typeof PISQUOC_ESCROW_ERROR__PILOT_CANNOT_DONATE
   | typeof PISQUOC_ESCROW_ERROR__PILOT_IS_CREATOR
   | typeof PISQUOC_ESCROW_ERROR__UNAUTHORIZED
+  | typeof PISQUOC_ESCROW_ERROR__WRONG_BASE_AMOUNT
   | typeof PISQUOC_ESCROW_ERROR__WRONG_DONOR
   | typeof PISQUOC_ESCROW_ERROR__WRONG_PILOT
   | typeof PISQUOC_ESCROW_ERROR__ZERO_AMOUNT;
@@ -72,8 +78,10 @@ if (process.env["NODE_ENV"] !== "production") {
     [PISQUOC_ESCROW_ERROR__INVALID_STATE]: `La misión no está en un estado que permita esta acción`,
     [PISQUOC_ESCROW_ERROR__MATH_OVERFLOW]: `Desbordamiento aritmético`,
     [PISQUOC_ESCROW_ERROR__NOTHING_TO_EXPIRE]: `No hay ningún plazo vencido que aplicar`,
+    [PISQUOC_ESCROW_ERROR__PILOT_CANNOT_DONATE]: `El piloto no puede sumar un bono a su propia misión`,
     [PISQUOC_ESCROW_ERROR__PILOT_IS_CREATOR]: `El creador no puede ser el piloto`,
     [PISQUOC_ESCROW_ERROR__UNAUTHORIZED]: `Firmante no autorizado`,
+    [PISQUOC_ESCROW_ERROR__WRONG_BASE_AMOUNT]: `El pago base debe ser exactamente el monto de la misión`,
     [PISQUOC_ESCROW_ERROR__WRONG_DONOR]: `La cuenta no es la del donante registrado`,
     [PISQUOC_ESCROW_ERROR__WRONG_PILOT]: `La cuenta no es la del piloto asignado`,
     [PISQUOC_ESCROW_ERROR__ZERO_AMOUNT]: `El monto debe ser mayor que cero`,

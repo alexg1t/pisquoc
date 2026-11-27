@@ -89,6 +89,8 @@ export type Mission = {
   flightSecs: bigint;
   orthoSecs: bigint;
   reviewSecs: bigint;
+  takeDeadline: bigint;
+  takeSecs: bigint;
   rawHash: ReadonlyUint8Array;
   finalHash: ReadonlyUint8Array;
   demo: boolean;
@@ -115,6 +117,8 @@ export type MissionArgs = {
   flightSecs: number | bigint;
   orthoSecs: number | bigint;
   reviewSecs: number | bigint;
+  takeDeadline: number | bigint;
+  takeSecs: number | bigint;
   rawHash: ReadonlyUint8Array;
   finalHash: ReadonlyUint8Array;
   demo: boolean;
@@ -145,6 +149,8 @@ export function getMissionEncoder(): FixedSizeEncoder<MissionArgs> {
       ["flightSecs", getI64Encoder()],
       ["orthoSecs", getI64Encoder()],
       ["reviewSecs", getI64Encoder()],
+      ["takeDeadline", getI64Encoder()],
+      ["takeSecs", getI64Encoder()],
       ["rawHash", fixEncoderSize(getBytesEncoder(), 32)],
       ["finalHash", fixEncoderSize(getBytesEncoder(), 32)],
       ["demo", getBooleanEncoder()],
@@ -177,6 +183,8 @@ export function getMissionDecoder(): FixedSizeDecoder<Mission> {
     ["flightSecs", getI64Decoder()],
     ["orthoSecs", getI64Decoder()],
     ["reviewSecs", getI64Decoder()],
+    ["takeDeadline", getI64Decoder()],
+    ["takeSecs", getI64Decoder()],
     ["rawHash", fixDecoderSize(getBytesDecoder(), 32)],
     ["finalHash", fixDecoderSize(getBytesDecoder(), 32)],
     ["demo", getBooleanDecoder()],
@@ -260,5 +268,5 @@ export async function fetchAllMaybeMission(
 }
 
 export function getMissionSize(): number {
-  return 247;
+  return 263;
 }

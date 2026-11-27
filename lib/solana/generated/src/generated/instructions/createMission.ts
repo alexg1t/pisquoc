@@ -122,6 +122,7 @@ export type CreateMissionInstructionData = {
   flight: bigint;
   ortho: bigint;
   review: bigint;
+  take: bigint;
 };
 
 export type CreateMissionInstructionDataArgs = {
@@ -134,6 +135,7 @@ export type CreateMissionInstructionDataArgs = {
   flight: number | bigint;
   ortho: number | bigint;
   review: number | bigint;
+  take: number | bigint;
 };
 
 export function getCreateMissionInstructionDataEncoder(): FixedSizeEncoder<CreateMissionInstructionDataArgs> {
@@ -149,6 +151,7 @@ export function getCreateMissionInstructionDataEncoder(): FixedSizeEncoder<Creat
       ["flight", getI64Encoder()],
       ["ortho", getI64Encoder()],
       ["review", getI64Encoder()],
+      ["take", getI64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: CREATE_MISSION_DISCRIMINATOR }),
   );
@@ -166,6 +169,7 @@ export function getCreateMissionInstructionDataDecoder(): FixedSizeDecoder<Creat
     ["flight", getI64Decoder()],
     ["ortho", getI64Decoder()],
     ["review", getI64Decoder()],
+    ["take", getI64Decoder()],
   ]);
 }
 
@@ -206,6 +210,7 @@ export type CreateMissionAsyncInput<
   flight: CreateMissionInstructionDataArgs["flight"];
   ortho: CreateMissionInstructionDataArgs["ortho"];
   review: CreateMissionInstructionDataArgs["review"];
+  take: CreateMissionInstructionDataArgs["take"];
 };
 
 export async function getCreateMissionInstructionAsync<
@@ -421,6 +426,7 @@ export type CreateMissionInput<
   flight: CreateMissionInstructionDataArgs["flight"];
   ortho: CreateMissionInstructionDataArgs["ortho"];
   review: CreateMissionInstructionDataArgs["review"];
+  take: CreateMissionInstructionDataArgs["take"];
 };
 
 export function getCreateMissionInstruction<

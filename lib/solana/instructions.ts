@@ -21,7 +21,8 @@ import { donationPda, hexBytes32, missionPda, uuidBytes } from "@/lib/solana/pda
 // Builders de cada instrucción (contracts/program.md). Las direcciones de piloto y donante
 // siempre vienen de profiles.solana_address leído en el servidor, nunca del cliente.
 
-export const STANDARD_DURATIONS = { funding: 604_800n, flight: 43_200n, ortho: 172_800n, review: 259_200n };
+// Debe coincidir con Durations::standard() del programa.
+export const STANDARD_DURATIONS = { funding: 3_600n, flight: 43_200n, ortho: 172_800n, review: 259_200n, take: 604_800n };
 
 export async function createMissionIx(p: {
   missionId: string;
@@ -29,7 +30,7 @@ export async function createMissionIx(p: {
   goal: bigint;
   creator: string;
   demo: boolean;
-  durations: { funding: bigint; flight: bigint; ortho: bigint; review: bigint };
+  durations: { funding: bigint; flight: bigint; ortho: bigint; review: bigint; take: bigint };
 }): Promise<Instruction> {
   return getCreateMissionInstructionAsync({
     operator: await operatorSigner(),

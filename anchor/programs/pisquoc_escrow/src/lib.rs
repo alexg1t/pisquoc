@@ -1,4 +1,5 @@
-//! PisquOC escrow: misiones de dron para GRD financiadas por donantes.
+//! PisquOC escrow: misiones de dron para GRD. El creador paga el vuelo completo (pago base) y las
+//! donaciones suman un bono para el piloto.
 //!
 //! Garantías (ver specs/001-pisquoc-mvp/contracts/program.md):
 //! - Los fondos de cada misión viven en una bóveda PDA y solo salen hacia el piloto asignado
@@ -14,10 +15,11 @@ use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
 declare_id!("TLapaKt4y8UceChjqdrcSjruB13jA7feSqnN5MaBbxw");
 
-pub const FUNDING_SECS: i64 = 604_800; // 7 días
+pub const FUNDING_SECS: i64 = 3_600; // 1 h para que llegue el pago base del creador
 pub const FLIGHT_SECS: i64 = 43_200; // 12 h
 pub const ORTHO_SECS: i64 = 172_800; // 48 h
 pub const REVIEW_SECS: i64 = 259_200; // 72 h
+pub const TAKE_SECS: i64 = 604_800; // 7 días para que un piloto tome la misión
 pub const DEMO_MIN_SECS: i64 = 5;
 
 #[program]
@@ -65,6 +67,8 @@ pub mod pisquoc_escrow {
         m.flight_secs = durations.flight;
         m.ortho_secs = durations.ortho;
         m.review_secs = durations.review;
+        m.take_deadline = 0;
+        m.take_secs = durations.take;
         m.raw_hash = [0; 32];
         m.final_hash = [0; 32];
         m.demo = demo;
@@ -84,12 +88,23 @@ pub mod pisquoc_escrow {
     ) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let m = &ctx.accounts.mission;
-        require!(m.status == Status::Funding, PisquocError::InvalidState);
-        require!(now < m.funding_deadline, PisquocError::DeadlinePassed);
         require!(amount > 0, PisquocError::ZeroAmount);
         require!(source != Source::Reassigned, PisquocError::InvalidSource);
-        let remaining = m.goal.checked_sub(m.funded).ok_or(PisquocError::MathOverflow)?;
-        require!(amount <= remaining, PisquocError::ExceedsRemaining);
+        let is_base = match m.status {
+            // Pago base: exacto y dentro de la ventana. Que lo pague el creador lo controla el servidor
+            // (en el pago simulado de la demo el `donor` es el operador).
+            Status::Funding => {
+                require!(now < m.funding_deadline, PisquocError::DeadlinePassed);
+                require!(amount == m.goal, PisquocError::WrongBaseAmount);
+                true
+            }
+            // Bono para el piloto: sin tope, nunca del propio piloto.
+            s if bonus_open(s) => {
+                require!(donor != m.pilot, PisquocError::PilotCannotDonate);
+                false
+            }
+            _ => return err!(PisquocError::InvalidState),
+        };
 
         token::transfer_checked(
             CpiContext::new(
@@ -116,8 +131,9 @@ pub mod pisquoc_escrow {
 
         let m = &mut ctx.accounts.mission;
         m.funded = m.funded.checked_add(amount).ok_or(PisquocError::MathOverflow)?;
-        if m.funded == m.goal {
+        if is_base {
             m.status = Status::Available;
+            m.take_deadline = add(now, m.take_secs)?;
         }
 
         emit!(Deposited {
@@ -210,6 +226,7 @@ pub mod pisquoc_escrow {
                 m.status = Status::Available;
                 m.pilot = Pubkey::default();
                 m.reject_count = 0;
+                m.take_deadline = add(now, m.take_secs)?;
             }
             (Status::InReviewOrtho, 0) => {
                 m.status = Status::ProcessingOrtho;
@@ -226,7 +243,7 @@ pub mod pisquoc_escrow {
         Ok(())
     }
 
-    /// Permissionless: aplica los vencimientos de meta, vuelo y ortomosaico.
+    /// Permissionless: aplica los vencimientos del pago base, la toma, el vuelo y el ortomosaico.
     pub fn crank_expire(ctx: Context<CrankExpire>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let m = &mut ctx.accounts.mission;
@@ -235,10 +252,15 @@ pub mod pisquoc_escrow {
             Status::Funding if now >= m.funding_deadline && m.funded < m.goal => {
                 m.status = Status::FundingFailed;
             }
+            // Nadie la tomó a tiempo: mismo estado de falla, así `refund` y `reassign` sirven igual.
+            Status::Available if now >= m.take_deadline => {
+                m.status = Status::FundingFailed;
+            }
             Status::InFlight if now >= m.flight_deadline => {
                 m.status = Status::Available;
                 m.pilot = Pubkey::default();
                 m.reject_count = 0;
+                m.take_deadline = add(now, m.take_secs)?;
             }
             Status::ProcessingOrtho if now >= m.ortho_deadline => {
                 m.status = Status::Partial;
@@ -291,9 +313,8 @@ pub mod pisquoc_escrow {
         Ok(())
     }
 
-    /// El operador mueve, por pedido del donante, su parte retenida a otra misión en `Funding`.
+    /// El operador mueve, por pedido del donante, su parte retenida a otra misión activa, como bono.
     pub fn reassign(ctx: Context<Reassign>, new_donation_id: [u8; 16]) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let from = &ctx.accounts.mission;
         let to = &ctx.accounts.target_mission;
         require!(
@@ -301,12 +322,10 @@ pub mod pisquoc_escrow {
             PisquocError::InvalidState
         );
         require!(!ctx.accounts.donation.settled, PisquocError::AlreadySettled);
-        require!(to.status == Status::Funding, PisquocError::InvalidState);
-        require!(now < to.funding_deadline, PisquocError::DeadlinePassed);
+        require!(bonus_open(to.status), PisquocError::InvalidState);
+        require!(ctx.accounts.donation.donor != to.pilot, PisquocError::PilotCannotDonate);
         let share = proportional_share(ctx.accounts.donation.amount, from.funded, from.paid)?;
         require!(share > 0, PisquocError::ZeroAmount);
-        let remaining = to.goal.checked_sub(to.funded).ok_or(PisquocError::MathOverflow)?;
-        require!(share <= remaining, PisquocError::ExceedsRemaining);
 
         let seeds: &[&[u8]] = &[b"mission", from.mission_id.as_ref(), &[from.bump]];
         token::transfer_checked(
@@ -340,9 +359,6 @@ pub mod pisquoc_escrow {
 
         let to = &mut ctx.accounts.target_mission;
         to.funded = to.funded.checked_add(share).ok_or(PisquocError::MathOverflow)?;
-        if to.funded == to.goal {
-            to.status = Status::Available;
-        }
 
         emit!(Reassigned {
             from: ctx.accounts.mission.key(),
@@ -356,6 +372,14 @@ pub mod pisquoc_escrow {
 
 // ---------------------------------------------------------------------------------------------
 // Lógica compartida
+
+/// Estados en que la misión acepta bonos: desde que está pagada hasta la aprobación final.
+fn bonus_open(s: Status) -> bool {
+    matches!(
+        s,
+        Status::Available | Status::InFlight | Status::InReview | Status::ProcessingOrtho | Status::InReviewOrtho
+    )
+}
 
 fn add(now: i64, secs: i64) -> Result<i64> {
     now.checked_add(secs).ok_or(error!(PisquocError::MathOverflow))
@@ -453,6 +477,8 @@ pub struct Mission {
     pub flight_secs: i64,
     pub ortho_secs: i64,
     pub review_secs: i64,
+    pub take_deadline: i64,
+    pub take_secs: i64,
     pub raw_hash: [u8; 32],
     pub final_hash: [u8; 32],
     pub demo: bool,
@@ -511,21 +537,22 @@ pub struct Durations {
     pub flight: i64,
     pub ortho: i64,
     pub review: i64,
+    pub take: i64,
 }
 
 impl Durations {
     pub fn standard() -> Self {
-        Self { funding: FUNDING_SECS, flight: FLIGHT_SECS, ortho: ORTHO_SECS, review: REVIEW_SECS }
+        Self { funding: FUNDING_SECS, flight: FLIGHT_SECS, ortho: ORTHO_SECS, review: REVIEW_SECS, take: TAKE_SECS }
     }
 
     fn validate(&self, demo: bool) -> Result<()> {
-        let all = [self.funding, self.flight, self.ortho, self.review];
+        let all = [self.funding, self.flight, self.ortho, self.review, self.take];
         if demo {
             require!(all.iter().all(|s| *s >= DEMO_MIN_SECS), PisquocError::InvalidDurations);
         } else {
             let std = Self::standard();
             require!(
-                all == [std.funding, std.flight, std.ortho, std.review],
+                all == [std.funding, std.flight, std.ortho, std.review, std.take],
                 PisquocError::InvalidDurations
             );
         }
@@ -838,7 +865,7 @@ pub enum PisquocError {
     #[msg("El monto debe ser mayor que cero")]
     ZeroAmount,
     #[msg("El monto excede lo que falta para la meta")]
-    ExceedsRemaining,
+    ExceedsRemaining, // ya no se usa; se conserva para no mover los códigos de error
     #[msg("El creador no puede ser el piloto")]
     PilotIsCreator,
     #[msg("La cuenta no es la del piloto asignado")]
@@ -853,4 +880,8 @@ pub enum PisquocError {
     InvalidSource,
     #[msg("Desbordamiento aritmético")]
     MathOverflow,
+    #[msg("El pago base debe ser exactamente el monto de la misión")]
+    WrongBaseAmount,
+    #[msg("El piloto no puede sumar un bono a su propia misión")]
+    PilotCannotDonate,
 }
