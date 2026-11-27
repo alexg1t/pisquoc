@@ -259,7 +259,7 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 **Plazos**
 
 - **FR-024**: El sistema MUST aplicar automáticamente estos plazos: 12 h desde que se toma la
-  misión hasta la entrega; 48 h para el ortomosaico desde que se entregan las crudas; 72 h para que
+  misión hasta la entrega; 48 h para el ortomosaico desde que se aprueban las crudas; 72 h para que
   el creador revise (después se aprueba sola); 7 días para alcanzar la meta de fondos.
 - **FR-025**: El sistema MUST aplicar los plazos aunque ningún usuario esté conectado, a más
   tardar 5 minutos después del vencimiento.
@@ -289,6 +289,16 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 - **FR-033**: Los donantes MUST poder seguir misiones y ver un feed con su estado y resultados.
 - **FR-034**: Cada piloto MUST tener un perfil público con vuelos hechos, hectáreas mapeadas,
   porcentaje de entregas a tiempo y sello de licencia.
+
+**Depósito en garantía**
+
+- **FR-037**: Los fondos de cada misión MUST quedar en un depósito en garantía verificable
+  públicamente. Solo pueden salir hacia el piloto asignado (por las partes que correspondan) o de
+  vuelta a cada donante.
+- **FR-038**: Cualquier persona MUST poder ejecutar las reglas de plazo vencido (vencimientos,
+  auto-aprobación y reembolsos) sin depender de la plataforma.
+- **FR-039**: Las misiones que no son de demo MUST usar exactamente los plazos de FR-024. Las de
+  demo MAY usar plazos cortos y MUST mostrarse marcadas como "demo".
 
 **Demo**
 
@@ -335,18 +345,28 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
   desactivadas, usando los datos de respaldo.
 - **SC-008**: Un juez o donante puede verificar en el registro público cualquier pago de la demo
   en menos de 30 segundos desde la página de la misión.
+- **SC-009**: El 100 % de los intentos de mover fondos de una misión hacia una cuenta que no es la
+  del piloto asignado ni la de un donante registrado son rechazados, y eso se puede verificar en el
+  registro público.
 
 ## Assumptions
 
 - Alcance: demo de hackathon con fondos de prueba. No se mueve dinero real.
 - Dependencias elegidas por el usuario: Pollar para identidad, donaciones, verificación de
   identidad, cobros y comisiones patrocinadas; Supabase para datos y archivos; Firecrawl para leer
-  alertas; Solana devnet como registro público verificable; Vercel para publicar la web.
+  alertas; un programa propio en Solana devnet como depósito en garantía y registro público
+  verificable; Vercel para publicar la web.
 - Si los medios de pago locales de Perú no funcionan en el entorno de pruebas del proveedor, el paso
   de pago en soles se simula y la transferencia en el registro público se hace de verdad.
-- Los fondos quedan bajo custodia de la plataforma durante la misión (enfoque A del diseño). El
-  depósito en garantía sin custodia (enfoque B) queda fuera de esta feature.
-- Los montos se expresan en USD (dólar digital), con su equivalente aproximado en soles.
+- Los fondos de cada misión quedan en un depósito en garantía de un programa onchain (requisito de
+  la hackathon). Solo pueden salir hacia el piloto asignado o de vuelta a los donantes. Un operador
+  de la plataforma ejecuta las acciones en nombre de los usuarios, porque sus cuentas no firman
+  instrucciones propias. Esto deja confianza en el operador en dos puntos: la aprobación del
+  creador y la asignación del piloto. En ningún caso el operador puede quedarse con los fondos.
+- Las misiones de demo usan plazos cortos (minutos), porque el reloj de la red de pruebas no se
+  puede adelantar. Siempre se muestran marcadas como "demo".
+- Los montos se expresan en USD (dólar digital; en la implementación, USD = USDC), con su
+  equivalente aproximado en soles.
 - La plataforma no procesa ortomosaicos; el piloto los procesa con su propio software y sube una
   versión web dentro del tamaño máximo admitido. El archivo a resolución completa puede ir como
   enlace externo, con su huella registrada.

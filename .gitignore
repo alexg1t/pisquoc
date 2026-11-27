@@ -6,3 +6,7 @@ node_modules/
 .superpowers/
 .claude/settings.local.json
 *.log
+anchor/target/
+anchor/.anchor/
+anchor/node_modules/
+anchor/test-ledger/

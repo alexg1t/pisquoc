@@ -1,8 +1,13 @@
 # Data Model: PisquOC MVP
 
-Postgres en Supabase. Montos en **unidades base de USDC** (`bigint`, 6 decimales): 1 USDC =
-`1_000_000`. Fechas en `timestamptz` (UTC). RLS activo en todas las tablas: SELECT públicos donde se
-indica, y ninguna escritura desde el cliente (ver research R3).
+Hay dos capas:
+1. **Onchain** (fuente de verdad del dinero, los estados y los plazos): las cuentas del programa
+   `pisquoc_escrow`. Ver [contracts/program.md](contracts/program.md).
+2. **Supabase** (espejo para la UI y datos offchain): Postgres + Storage.
+
+Montos en **unidades base de USDC** (`bigint`, 6 decimales). Fechas en `timestamptz` (UTC). RLS
+activo en todas las tablas: SELECT públicos donde se indica; las vistas con `GRANT SELECT`; deny-all
+documentado en el resto; ninguna escritura desde el cliente (research R3).
 
 ## profiles
 
@@ -11,69 +16,61 @@ indica, y ninguna escritura desde el cliente (ver research R3).
 | id | uuid PK | |
 | pollar_user_id | text UNIQUE NOT NULL | `userId` de `/v3/tokens/verify` |
 | display_name | text | |
-| solana_address | text NOT NULL | Wallet Solana gestionada por Pollar. Recibe los pagos. |
+| solana_address | text NOT NULL | Wallet Solana gestionada por Pollar: es el `pilot` y el `donor` onchain |
 | kyc_status | enum `none\|pending\|approved\|rejected\|simulated_approved` | Para tomar misiones se exige `approved` o `simulated_approved` (FR-003) |
 | license_status | enum `none\|pending\|verified\|rejected` | Sello de licencia (FR-004) |
 | license_file_path | text NULL | Bucket privado `licenses` |
-| is_admin | bool default false | Se calcula a partir de `ADMIN_POLLAR_IDS` en env al hacer upsert |
+| is_admin | bool default false | Se calcula a partir de `ADMIN_POLLAR_IDS` al hacer upsert |
 | created_at | timestamptz | |
 
-SELECT público: solo a través de la vista `public_profiles` (id, display_name, license_status y las
-estadísticas de `pilot_stats`). No se exponen `pollar_user_id` ni `kyc_status`.
+Sin SELECT público. Se expone solo mediante la vista `public_profiles`.
 
-## missions
+## missions (espejo de `Mission` onchain + datos offchain)
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| id | uuid PK | |
-| creator_id | uuid FK profiles | |
-| type | enum `quick_report\|mapping` | FR-006 |
-| title, description | text | |
-| area | jsonb (GeoJSON Polygon) | Validación: anillo cerrado, entre 4 y 200 vértices, dentro del bbox de Perú |
-| hectares | numeric(10,2) | Lo calcula el servidor con `@turf/area` (FR-007) |
-| altitude_m | int NULL | Solo mapeo. Rango 20–120 |
-| overlap_front_pct, overlap_side_pct | int NULL | Solo mapeo. Rango 50–90 |
-| goal_usdc | bigint | Mayor que 0 y menor o igual al tope `MAX_GOAL_USDC` (env, demo 5000 USDC) |
-| requires_license | bool | FR-010 |
-| alert_id | uuid FK alerts NULL | Misión creada desde una alerta |
-| status | enum (ver estados) | |
-| pilot_id | uuid FK profiles NULL | |
-| current_part | enum `single\|raw\|ortho` NULL | Parte que se está entregando |
-| reject_count | int default 0 | Rechazos de la parte actual (máximo 1 reenvío) |
-| funding_deadline | timestamptz | `created_at + 7 d` |
-| flight_deadline | timestamptz NULL | `taken_at + 12 h` |
-| ortho_deadline | timestamptz NULL | Entrega de las crudas `+ 48 h` |
-| review_deadline | timestamptz NULL | Entrega `+ 72 h` |
-| created_at, updated_at, taken_at | timestamptz | |
+| id | uuid PK | Sus 16 bytes son el `mission_id` de la PDA |
+| onchain_address | text UNIQUE NOT NULL | PDA `["mission", id]` |
+| vault_address | text NOT NULL | PDA `["vault", mission]` |
+| creator_id | uuid FK profiles | Onchain: `creator` = `profiles.solana_address` |
+| type | enum `quick_report\|mapping` | = `Mission.kind` |
+| title, description | text | Solo offchain |
+| area | jsonb (GeoJSON Polygon) | Solo offchain. Validación: anillo cerrado, entre 4 y 200 vértices, dentro del bbox de Perú |
+| hectares | numeric(10,2) | La calcula el servidor con `@turf/area` (FR-007) |
+| altitude_m | int NULL | Solo en mapeo. Rango 20–120 |
+| overlap_front_pct, overlap_side_pct | int NULL | Solo en mapeo. Rango 50–90 |
+| goal_usdc | bigint | Mayor que 0 y menor o igual a `MAX_GOAL_USDC`. = `Mission.goal` |
+| requires_license | bool | Solo offchain: lo valida el servidor antes de `take` (FR-010) |
+| demo | bool | = `Mission.demo`. Solo un admin puede crear misiones demo (FR-039) |
+| alert_id | uuid FK alerts NULL | |
+| status | enum `funding\|available\|in_flight\|in_review\|processing_ortho\|in_review_ortho\|paid\|partial\|funding_failed` | **Espejo** de `Mission.status` |
+| pilot_id | uuid FK profiles NULL | Espejo de `Mission.pilot` (se resuelve por `solana_address`) |
+| current_part | enum `single\|raw\|ortho` NULL | Espejo de `Mission.part` |
+| reject_count | int | Espejo |
+| funded_usdc, paid_usdc, refunded_usdc | bigint | Espejo de `Mission.funded/paid/refunded` |
+| funding_deadline, flight_deadline, ortho_deadline, review_deadline | timestamptz NULL | Espejo de los plazos onchain |
+| synced_at | timestamptz | Última lectura de la cadena |
+| created_at, updated_at | timestamptz | |
 
-SELECT público. CHECK: `creator_id <> pilot_id` (FR-005). CHECK: si `type = 'mapping'`, los campos
-de vuelo no son NULL.
+SELECT público. CHECK: `creator_id <> pilot_id`. CHECK: si `type = 'mapping'`, los campos de vuelo
+no son NULL. **Quien escribe** `status`, los montos, los plazos, `pilot_id`, `current_part` y
+`reject_count` es solo la sincronización desde la cadena (`lib/solana/sync.ts`).
 
-### Estados y transiciones
+### Estados (los impone el programa)
 
-La implementación es la función pura `transition()` (research R4). `t` es la hora actual.
+La tabla completa de transiciones, con sus condiciones y efectos, está en
+[contracts/program.md](contracts/program.md), sección Instrucciones. En resumen:
 
-| Desde | Evento | Condición | Hacia | Efectos |
-|---|---|---|---|---|
-| funding | donación confirmada | saldo ≥ meta | available | — |
-| funding | tick | t ≥ funding_deadline y saldo < meta | funding_failed | Habilita "settle" para los donantes |
-| available | take(pilot) | KYC ok; licencia si se exige; pilot ≠ creator | in_flight | `pilot_id`, `taken_at`, `flight_deadline = t + 12h`, `current_part = single\|raw`, `reject_count = 0` |
-| in_flight | submit(part) | t < flight_deadline | in_review | Evento `delivery`; `review_deadline = t + 72h`. Si es mapeo: `ortho_deadline = t + 48h` |
-| in_flight | tick | t ≥ flight_deadline | available | Evento `flight_expired` (offchain); se limpia el piloto |
-| in_review | approve, o tick con t ≥ review_deadline | — | `paid` (single) / `processing_ortho` (raw) | Evento `approval` o `auto_approval` + `payout` (100 % o 50 %) |
-| in_review | reject(reason) | reject_count = 0 | in_flight | `reject_count = 1`; el plazo de vuelo sigue corriendo |
-| in_review | reject(reason) | reject_count = 1 | available | Se limpia el piloto; no hay pago |
-| processing_ortho | submit(ortho) | t < ortho_deadline | in_review_ortho | Evento `delivery`; `review_deadline = t + 72h`; `reject_count = 0` |
-| processing_ortho | tick | t ≥ ortho_deadline | partial | El 50 % restante queda retenido; habilita "settle" |
-| in_review_ortho | approve, o tick con t ≥ review_deadline | — | paid | `approval` o `auto_approval` + `payout` 50 % |
-| in_review_ortho | reject(reason) | reject_count = 0 | processing_ortho | `reject_count = 1` |
-| in_review_ortho | reject(reason) | reject_count = 1 | partial | Igual que al vencer el plazo del ortomosaico |
+`funding → available → in_flight → in_review → paid` (reporte rápido)
+`… in_review → processing_ortho → in_review_ortho → paid` (mapeo, con pago 50 % + 50 %)
 
-Estados finales: `paid`, `partial`, `funding_failed` (en los dos últimos los donantes pueden hacer
-"settle" de los fondos retenidos).
+Ramas: el rechazo (1 reenvío), el vencimiento del vuelo (vuelve a `available`), el vencimiento del
+ortomosaico o el doble rechazo del ortomosaico (`partial`), y la meta no alcanzada
+(`funding_failed`).
 
-Pago de mapeo: `part1 = floor(total / 2)` y `part2 = total − part1`, sobre el **total confirmado**
-de la misión, que es igual a la meta.
+La UI muestra "pago en proceso" mientras hay un evento `approval` en `pending` o `sending`. La
+misión espejo solo pasa a `paid` cuando la transacción se confirma, y el pago es atómico con el
+cambio de estado.
 
 ## deliveries
 
@@ -85,7 +82,7 @@ de la misión, que es igual a la meta.
 | part | enum `single\|raw\|ortho` | |
 | attempt | int (1 o 2) | UNIQUE (mission_id, part, attempt) |
 | note | text | Obligatoria en `single` |
-| manifest_sha256 | text | SHA-256 de la lista ordenada de los sha256 de los archivos (va en el memo) |
+| manifest_sha256 | text | SHA-256 de la lista ordenada de los sha256 de los archivos. Es el `hash` de `submit_delivery` |
 | ortho_bounds | jsonb NULL | `{north,south,east,west}` en grados. Obligatorio si `part = ortho` |
 | ortho_captured_on | date NULL | Fecha del vuelo, para el deslizador |
 | review_status | enum `pending\|approved\|auto_approved\|rejected` | |
@@ -101,51 +98,53 @@ SELECT público.
 | id | uuid PK | |
 | delivery_id | uuid FK | |
 | kind | enum `photo\|video\|raw_image\|ortho_image\|report` | `ortho_image`: PNG, JPG o WebP |
-| storage_path | text | Bucket `deliveries` (público, solo lectura) |
-| mime, size_bytes | text, bigint | Se valida contra la lista de permitidos y el límite del plan (FR-021) |
-| sha256 | text | Lo calcula el **servidor** (R7) |
+| storage_path | text | Bucket `deliveries` |
+| mime, size_bytes | text, bigint | Lista de permitidos y límite del plan. Máximo 200 MB por entrega (FR-021) |
+| sha256 | text | Lo calcula el **servidor** por streaming (R7) |
 
 SELECT público.
 
-## mission_events (timeline + ledger + outbox)
+## mission_events (línea de tiempo + outbox de instrucciones)
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| id | uuid PK | |
+| id | uuid PK | En `donation`, sus 16 bytes son el `donation_id` de la PDA |
 | mission_id | uuid FK | |
-| type | enum `donation\|delivery\|approval\|auto_approval\|rejection\|payout\|refund\|reassignment\|take\|flight_expired\|withdrawal_simulated` | |
-| actor_id | uuid FK profiles NULL | NULL = sistema |
-| amount_usdc | bigint NULL | En donation, payout, refund y reassignment |
-| related_event_id | uuid FK mission_events NULL | refund o reassignment → donation de origen; payout → approval |
-| payload | jsonb | Por ejemplo `{method:'pollar'\|'fiat_simulado'\|'reassignment', part, delivery_id, target_mission_id}` |
+| type | enum `donation\|take\|delivery\|approval\|auto_approval\|rejection\|expiry\|refund\|reassignment\|excess_refund\|withdrawal_simulated` | |
+| instruction | text NULL | Instrucción del programa que se envía (`deposit`, `take`, `submit_delivery`, `approve`, `crank_auto_approve`, `reject`, `crank_expire`, `refund`, `reassign`). NULL en los eventos offchain |
+| actor_id | uuid FK profiles NULL | NULL = sistema o cranker |
+| amount_usdc | bigint NULL | En donation, approval, auto_approval, refund, reassignment y excess_refund |
+| related_event_id | uuid FK mission_events NULL | refund o reassignment → donation; approval → delivery |
+| payload | jsonb | Por ejemplo `{source:'pollar'\|'simulated', payment_signature, part, delivery_id, target_mission_id, expired_from}` |
 | idempotency_key | text UNIQUE NOT NULL | Ver claves abajo |
-| onchain | bool | true para donation, delivery, approval, auto_approval, payout, refund y reassignment (FR-027) |
 | status | enum `pending\|sending\|confirmed\|failed\|offchain` | |
-| transfer_signature | text NULL | Transferencia USDC (la del donante en una donación real; la de la tesorería en payout o refund) |
-| memo_signature | text NULL | Transacción del memo. En payout y refund es la misma transacción que la transferencia |
-| attempts | int default 0 | |
+| tx_signature | text NULL | Firma de la instrucción del programa (o de la transferencia en `excess_refund`) |
+| attempts | int default 0 | Máximo 5 |
 | last_error | text NULL | |
 | created_at, confirmed_at | timestamptz | |
 
-SELECT público (es la línea de tiempo, FR-028).
+SELECT público (es la línea de tiempo, FR-028). Los eventos `expiry` y `auto_approval` ejecutados
+por terceros se registran cuando la sincronización detecta el cambio: `actor_id` NULL y la firma
+obtenida con `getSignaturesForAddress` de la PDA de la misión. Todo evento `expiry` de vuelo guarda
+`payload.pilot_id` (el piloto que tenía la misión, leído del espejo **antes** de actualizarlo) y
+`payload.expired_from`.
 
-**Claves de idempotencia** (FR-018):
-- `donation:<transfer_signature>` (real) / `donation:sim:<uuid del intent>` (simulada)
+**Claves de idempotencia** (FR-018). Además, las PDAs y los estados del programa ya impiden los
+duplicados:
+- `donation:<payment_signature>` (real) / `donation:sim:<intent>` (simulada)
+- `take:<mission_id>:<n>` (`n` = número de toma)
 - `delivery:<delivery_id>`
-- `approval:<delivery_id>` (sirve también para `auto_approval`: una sola por entrega)
-- `payout:<mission_id>:<single|raw|ortho>`
-- `settle:<donation_event_id>` (sirve para `refund` y para `reassignment`, así no se pueden hacer
-  los dos sobre la misma donación)
-- `excess:<donation_event_id>` (reembolso automático de lo que excede la meta)
+- `approval:<delivery_id>` (sirve también para `auto_approval`)
+- `rejection:<delivery_id>`
+- `expiry:<mission_id>:<status_from>:<deadline>`
+- `settle:<donation_event_id>` (sirve para `refund` y para `reassignment`)
+- `excess:<payment_signature>`
 
-**Saldo por misión** (vista `mission_balances`, FR-017), solo con eventos `confirmed`:
-- `donated = Σ donation`
-- `paid = Σ payout`
-- `refunded = Σ refund + Σ reassignment` (cuando esta misión es el origen)
-- `retained = donated − paid − refunded`
-
-La igualdad se cumple por construcción. Si una donación excede la meta por una carrera, se crea un
-`refund` automático con la clave `excess:`.
+**Saldo por misión** (vista `mission_balances`, FR-017): se lee del espejo:
+- `donated = funded_usdc`
+- `paid = paid_usdc`
+- `refunded = refunded_usdc`
+- `retained = funded − paid − refunded`, que es el saldo de la bóveda.
 
 ## alerts
 
@@ -153,20 +152,25 @@ La igualdad se cumple por construcción. Si una donación excede la meta por una
 |---|---|---|
 | id | uuid PK | |
 | source | enum `senamhi\|indeci\|cenepred` | |
-| hazard | text | Por ejemplo "lluvias intensas" o "huaico" |
-| timing | enum `forecast\|occurred` | Sirve para sugerir el tipo de misión (mapeo preventivo o reporte rápido) |
+| hazard | text | |
+| timing | enum `forecast\|occurred` | Sugiere el tipo de misión |
 | department, province, district | text NULL | |
-| ubigeo | text NULL | Se resuelve con la tabla estática de centroides |
-| lat, lng | double NULL | NULL = la zona no se reconoció (solo aparece en la lista) |
+| ubigeo | text NULL | Se resuelve con la tabla de centroides |
+| lat, lng | double NULL | NULL = no se ubicó (solo aparece en la lista) |
 | issued_at, fetched_at | timestamptz | |
 | url | text | |
-| raw | jsonb | Lo que extrajo Firecrawl |
+| raw | jsonb | |
 
 UNIQUE (source, url, hazard, ubigeo). SELECT público.
 
 ## follows
 
-`(profile_id uuid, mission_id uuid)` PK compuesta. SELECT solo vía API (no es público).
+`(profile_id uuid, mission_id uuid)` PK compuesta. Deny-all (se accede solo vía API).
+
+## Intents de donación (sin tabla)
+
+El `intentId` es un token firmado con HMAC-SHA256 usando `APP_SIGNING_SECRET`. Contiene
+`{missionId, profileId, method, amountUsdc, exp (15 min)}`.
 
 ## Vistas
 
@@ -174,5 +178,6 @@ UNIQUE (source, url, hazard, ubigeo). SELECT público.
 - `pilot_stats(profile_id, flights, hectares, on_time_pct)`:
   - `flights` = misiones en `paid` o `partial` como piloto.
   - `hectares` = Σ hectáreas de esas misiones.
-  - `on_time_pct` = entregas hechas dentro del plazo / (esas entregas + eventos `flight_expired` del
-    piloto).
+  - `on_time_pct` = **misiones** cuya primera entrega llegó dentro del plazo / (esas misiones +
+    eventos `expiry` con `payload.expired_from = in_flight` y `payload.pilot_id` = el piloto).
+- `public_profiles`: id, display_name, license_status + `pilot_stats`.

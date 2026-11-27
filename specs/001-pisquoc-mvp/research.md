@@ -1,180 +1,165 @@
 # Research: PisquOC MVP
 
 Fecha: 2026-11-27. Fuentes: documentación de Pollar (docs.pollar.xyz, Server API v3,
-github.com/pollar-xyz/pollar), skill `solana-dev` (v2.8.0) y el diseño aprobado.
+github.com/pollar-xyz/pollar), skill `solana-dev` (v2.8.0) y el diseño aprobado (con su cambio en la
+sección 9c).
 
-## R1. Qué cubre Pollar en Solana (hallazgo crítico)
+## R0. Programa onchain obligatorio (cambio del 2026-11-27)
+
+**Decision**: un programa Anchor `pisquoc_escrow` en Solana devnet, con escrow y operador
+(diseño 9c). Hay una bóveda USDC (PDA) por misión. La máquina de estados, los plazos (con `Clock`) y
+los pagos viven en el programa. El servidor firma como `operator` en nombre de los usuarios Pollar.
+`crank_expire`, `crank_auto_approve` y `refund` son permissionless. El workspace de Anchor vive en
+`anchor/` (programa en `anchor/programs/pisquoc_escrow/src/lib.rs`). Se compila, se testea con
+LiteSVM y se despliega en devnet **desde WSL**, que ya tiene Solana CLI 4.0.0, Anchor 1.0.1,
+cargo-build-sbf y Surfpool (verificado con un build de prueba el 2026-11-27). El IDL se copia a
+`anchor/idl/pisquoc_escrow.json`, y el cliente TypeScript se genera con **Codama**
+(`@codama/nodes-from-anchor` + `@codama/renderers-js`) para usarlo con `@solana/kit`.
+
+**Rationale**: la hackathon exige un Program Address. Las wallets gestionadas de Pollar no firman
+instrucciones propias (R1), así que hace falta el operador. Aun así, el programa limita el destino
+del dinero al piloto o a los donantes. La toolchain local permite builds reproducibles, tests con el
+`Clock` adelantado y que el agente controle todo directo. Codama + kit es lo que recomienda
+`solana-dev`.
+
+**Alternatives considered**:
+- Programa de registro sin escrow (opción 2): el dinero seguiría en custodia.
+- Escrow con wallets externas (opción 3): rompe el "cero cripto".
+- Solana Playground: queda de respaldo si WSL falla. Sus tests corren contra devnet y chocarían con
+  el `Config` único de producción.
+- `@coral-xyz/anchor` como cliente: depende de web3.js v1 y es legado según `solana-dev`.
+
+**Detalles decididos**:
+- **Versión de Anchor:** 1.0.1 (la de `avm` en WSL). `anchor-lang` lleva el feature
+  `init-if-needed` en `Cargo.toml`.
+- **Plazos reales fijos:** con `demo = false`, el programa exige exactamente 7 d / 12 h / 48 h /
+  72 h. Con `demo = true` acepta duraciones de 5 s o más, solo para la demo en vivo. Los tests usan
+  LiteSVM y adelantan el `Clock`, así que prueban los plazos reales.
+- **Plazo del ortomosaico:** se fija al **aprobar** las crudas (`ortho_deadline = now + ortho_secs`
+  dentro de `approve` y `crank_auto_approve`, parte Raw), no al entregarlas.
+- **Claves:** el admin es la wallet de la CLI en WSL (`H4Wr…kt`), que despliega e inicializa. El
+  operador es otra keypair (`scripts/create-operator.ts`), que vive en el env del servidor. La
+  keypair del programa (`anchor/target/deploy/pisquoc_escrow-keypair.json`) no va al repo; se
+  respalda en `~/.config/solana/` dentro de WSL.
+- **Reembolso proporcional:** `share = donation.amount × (funded − paid) / funded`, en u128. El polvo
+  de redondeo queda en la bóveda.
+- **Idempotencia onchain:** la PDA `Donation` (seeds con `donation_id`) no se puede crear dos veces.
+  `approve`, `refund` y los cranks validan el estado, así que repetirlos falla sin mover fondos.
+- **Fees:** el operador paga el fee y el rent de las ATAs (`init_if_needed`). En los cranks
+  públicos los paga quien los ejecuta.
+- **Fuera del programa:** devolver los fondos que nunca entraron a la bóveda. Son el excedente de
+  una donación que llegó cuando otra ya había completado la meta, o una donación cuyo `deposit`
+  falló para siempre (`DeadlinePassed`, `InvalidState`). Lo hace el operador con una transferencia
+  normal desde su cuenta, como evento `excess_refund` (constitución II).
+- **Donaciones directas a la bóveda:** se descartan. `deposit` mueve fondos del operador a la bóveda,
+  así que una transferencia directa se contaría dos veces.
+
+## R1. Qué cubre Pollar en Solana
 
 Lo que confirma la documentación de Pollar (Test mode = Solana **devnet**):
 
 | Necesidad | ¿Pollar la cubre? | Detalle |
 |---|---|---|
 | Login sin cripto con wallet Solana gestionada | **Sí** | `pollar.login({ provider: 'google' \| 'email' })`. "Email, Google or GitHub gives the user a Pollar-managed Solana wallet at sign-in". |
-| Enviar USDC con fee patrocinado | **Sí** | `pollar.sendPayment({ chain: 'SOLANA', destination, amount, mint })`, con `amount` en unidades base (USDC tiene 6 decimales). Requiere marcar el token con "sponsor transfers" en el dashboard y que la wallet GAS tenga SOL. Devuelve la firma en `hash`. |
+| Enviar USDC con fee patrocinado | **Sí** | `pollar.sendPayment({ chain: 'SOLANA', destination, amount, mint })`, con `amount` en unidades base (6 decimales). Requiere "sponsor transfers" en el dashboard y SOL en la wallet GAS. Devuelve la firma en `hash`. |
 | Verificar en el servidor al usuario logueado | **Parcial** | `POST https://server.api.pollar.xyz/v3/tokens/verify` con `x-pollar-api-key: sec_...` devuelve `{ userId, wallet, ... }`. No se documenta qué método del SDK entrega el access token (los tokens son DPoP-bound). |
-| Rampa fiat en Perú (tarjeta, Yape o Plin a USDC) | **No** | No hay proveedor para PEN. Los proveedores live cubren BRL, COP, MXN y BOB. "No ramp provider settles natively on Solana." |
+| Firmar instrucciones de un programa propio | **No** | Para Solana, "buildTx/signTx/submitTx: n/a (use sendPayment)". `signSolanaTransaction` solo funciona con wallets externas. |
+| Rampa fiat en Perú (tarjeta, Yape o Plin a USDC) | **No** | No hay proveedor para PEN. Los live cubren BRL, COP, MXN y BOB. |
 | Retiro de USDC a soles | **No** | No hay corredor PEN. |
-| Tesorería del lado servidor que envía USDC | **No documentado** | La Server API no tiene endpoint para enviar SPL desde una wallet de la app. La wallet GAS solo paga fees. |
-| Memo (SPL Memo) o instrucciones arbitrarias | **No** | La matriz de cadenas dice "Memo: Solana n/a". No hay `buildTx` para Solana. |
-| KYC | **Parcial** | `getKycProviders(country)`, `startKyc()` y `<KycModal>`. El único proveedor documentado es "tu propia cuenta de Didit". No se confirma cobertura para Perú ni un mock en Test mode. |
+| Memo (SPL Memo) | **No** | "Memo: Solana n/a". (Ya no hace falta: R0.) |
+| KYC | **Parcial** | `getKycProviders(country)`, `startKyc()` y `<KycModal>`. Solo está documentado "tu propia cuenta de Didit". No se confirma Perú ni un mock en Test mode. |
 | Webhooks de pagos entrantes | **No** | "Pollar delivers no webhooks today, on any chain." |
 
-**Decision**: Pollar se usa para lo que sí cubre en Solana: login, wallet gestionada del donante y
-del piloto, donaciones con `sendPayment` y fee patrocinado, y KYC si hay proveedor. Lo que no cubre
-se resuelve así:
+**Decision**: Pollar se usa para login, wallets gestionadas, donaciones con `sendPayment` (al
+operador) y KYC si hay proveedor. Lo que no cubre:
+- **Acciones sobre el programa:** las firma el operador (R0) después de verificar la sesión.
+- **Fiat en Perú:** los botones "Yape/Plin (simulado)" y "Tarjeta (simulado)", etiquetados, hacen
+  un `deposit` desde el fondo de demo del operador con `Donation.source = simulated` y
+  `donor = operador`.
+- **Retiro en soles:** "Retirar a Yape/BCP (simulado)" registra un evento offchain. El USDC sí está
+  en la wallet del piloto.
+- **KYC:** el día 1 se prueba `<KycModal>` con `getKycProviders('PE')`. Si no hay proveedor, se usa
+  una verificación simulada que aprueba el admin, etiquetada.
+- **Auth del servidor:** el día 1 hay un spike para obtener el access token y validarlo con
+  `/v3/tokens/verify`. Si falla: Supabase Auth (email OTP), y la dirección Solana se resuelve en el
+  servidor con `GET /v3/users` buscando por email. Nunca se usa la dirección que manda el cliente.
 
-- **Tesorería y memos:** la tesorería es una wallet Solana propia de la plataforma. Su clave secreta
-  vive solo en las variables de entorno del servidor. Firma los pagos a pilotos y todos los memos
-  con `@solana/kit`, y paga sus propios fees (SOL de devnet por airdrop). El piloto recibe el USDC
-  en su dirección Pollar, así que no tiene que hacer nada cripto.
-- **Fiat en Perú:** hay un botón "Pagar con Yape/Plin (simulado)", etiquetado como simulación en la
-  UI. La tesorería acredita la donación desde un fondo de demo prefinanciado y escribe un memo con
-  `"fiat": "simulado"`. Así se cumple el respaldo previsto en el Assumption del spec y en la
-  constitución.
-- **Retiro en soles:** la pantalla "Retirar a Yape/BCP (simulado)" registra el evento sin mover
-  fiat real. El USDC sí está en la wallet del piloto y se ve en el explorer.
-- **KYC:** el día 1 se prueba `<KycModal>` con `getKycProviders('PE')`. Si no hay proveedor
-  disponible, se usa una verificación simulada que aprueba el admin (campo `kyc_status` en la DB),
-  etiquetada en la UI.
-- **Auth del servidor:** el día 1 se hace un spike de 1 h para obtener el access token del SDK y
-  validarlo con `/v3/tokens/verify`. Si el spike falla, se usa Supabase Auth (email OTP) como
-  identidad, y Pollar queda solo como wallet. En ningún caso el servidor confía en un userId o una
-  dirección que mande el cliente sin verificar.
+**Riesgos abiertos**: el método del access token, la cobertura de KYC en Perú, el costo en créditos
+de Pollar en Test mode.
 
-**Rationale**: con esto el flujo queda de punta a punta y la parte onchain es real en devnet
-(donación, pago y memos verificables). Pollar se usa en todo lo que soporta, y lo que no existe se
-simula de forma explícita. Coincide con el enfoque A del diseño.
+## R2. Solana: cliente y transacciones
 
-**Alternatives considered**: (1) Kora como paymaster y Keychain para firmar en servidor (según
-`solana-dev`): es más infraestructura para devnet y queda como mejora. (2) Esperar a que Pollar
-agregue Perú: no cabe en 3 días. (3) Que la tesorería sea un usuario Pollar que firma con
-`sendPayment`: requiere sesión interactiva y no funciona desde un cron.
+**Decision**: `@solana/kit` 8 con plugin client y transacciones v1, según `solana-dev`. El cliente
+del programa se genera con Codama desde el IDL. El servidor arma cada instrucción con el signer del
+operador (`OPERATOR_SECRET_KEY`), la **simula** antes de enviarla y la confirma a nivel
+`confirmed`. Si `SOLANA_RPC_URL` falla, se usa `SOLANA_RPC_FALLBACK_URL`. Las donaciones reales se
+verifican en la cadena con `getTransaction` (mint, `postTokenBalances` con owner = operador, autoridad de origen = la wallet del donante, monto), y solo entonces se hace `deposit`.
 
-**Riesgos abiertos**: el método para obtener el access token, la cobertura de KYC en Perú y el costo
-en créditos de Pollar en Test mode ("Test mode charges the same prices as Live"). El tope de gasto
-y las recargas se hacen con USDC de prueba de Circle.
-
-## R2. Solana: SDK, memos y pagos
-
-**Decision**: `@solana/kit` 8 con plugin client (`createClient().use(signer(...)).use(solanaRpc(...))`)
-y transacciones v1, según `solana-dev`. Programas: `@solana-program/memo` y `@solana-program/token`.
-
-- Pago a piloto: **una sola transacción atómica** con `createAssociatedTokenIdempotent` (la
-  tesorería paga el rent) + `transferChecked` de USDC (mint de devnet
-  `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, 6 decimales) + `memo` con el JSON del evento.
-- Donación real: el donante firma con Pollar (`sendPayment` a la ATA o dirección de la tesorería).
-  El servidor recibe la firma, **verifica la transacción en la cadena** (`getTransaction`: mint,
-  destino, monto y estado confirmado) y luego escribe el memo `donacion` desde la tesorería, con la
-  firma de la transferencia dentro. Nunca se confía en el monto que manda el cliente.
-- Confirmación: nivel `confirmed` para la UI.
-- RPC: devnet público. Si da rate-limit, Helius gratis (`SOLANA_RPC_URL` en env).
-
-**Rationale**: es lo que recomienda la skill oficial. Juntar transferencia y memo en una
-transacción hace que el pago y su prueba no se separen.
-
-**Alternatives considered**: web3.js v3 (es el destino de migración, no lo recomendado para código
-nuevo); Kora (mejora futura).
+**Rationale**: es lo recomendado por la skill. Simular antes de enviar evita gastar fees en
+transacciones que el programa va a rechazar.
 
 ## R3. Identidad, datos y RLS
 
-**Decision**: no se usa Supabase Auth en el camino principal. El cliente lee los datos públicos con
-la anon key y RLS (SELECT públicos). **Todas las escrituras** pasan por route handlers de Next.js
-que verifican la sesión Pollar (R1) y usan la service role. RLS está activo en todas las tablas: solo
-políticas SELECT para las tablas públicas, y ninguna política de escritura para anon o
-authenticated.
+**Decision**: todas las escrituras pasan por route handlers que verifican la sesión Pollar y usan
+la service role. RLS está activo en todas las tablas: SELECT públicos en las tablas visibles, las
+vistas con `GRANT SELECT`, y deny-all documentado en el resto.
 
-**Rationale**: no hay que vincular dos sistemas de login ni firmar JWT de Supabase personalizados.
-La lógica de seguridad vive en un solo lugar, el servidor (constitución V).
+**Alternatives considered**: firmar JWT de Supabase personalizados (más piezas); doble login
+(respaldo de R1).
 
-**Alternatives considered**: firmar un JWT de Supabase a partir de la identidad Pollar (más piezas);
-Supabase Auth + Pollar (doble login, se reserva como respaldo de R1).
-
-## R4. Máquina de estados, plazos e idempotencia
+## R4. Estado, outbox y sincronización
 
 **Decision**:
-- La máquina de estados es **una función pura en TypeScript**:
-  `transition(mission, event, now) → { next, effects[] }`. Es la única fuente de verdad, se prueba
-  con Vitest y la usan tanto las acciones de los usuarios como el cron.
-- Persistencia con **compare-and-set**: `UPDATE missions SET ... WHERE id = $1 AND status = $esperado`.
-  Si actualiza 0 filas, alguien ganó la carrera (por ejemplo, dos pilotos tomando la misma misión).
-- Cada efecto de dinero o de memo se inserta en `mission_events` con una `idempotency_key` **única**
-  (por ejemplo `payout:<mission>:<part>`). El constraint de la DB impide que se duplique.
-- **pg_cron** corre cada minuto y, con `pg_net`, llama a `POST /api/cron/tick` (con un header
-  secreto). Esa ruta aplica los eventos de vencimiento a las misiones con plazo vencido y procesa
-  los eventos `pending` (envío onchain). Esto cumple la constitución VI: el reloj vive en Supabase y
-  no depende de que haya alguien conectado.
-- Un evento `pending` que ya tiene `transfer_signature` se consulta en la cadena antes de
-  reintentarse, para no pagar dos veces si el envío salió pero no se confirmó.
+- El **programa es la fuente de verdad** de los estados, los plazos y los montos. La tabla
+  `missions` de Supabase es un **espejo** que se actualiza leyendo la cuenta `Mission` después de
+  cada transacción confirmada, y en cada tick.
+- Cada acción que firma el operador se encola en `mission_events` con una `idempotency_key`
+  UNIQUE. El processor la envía, y si falla, la consulta antes de reintentarla (`nextAction`, una
+  función pura testeada). Si el programa responde que el estado ya cambió, se lee la cuenta y, si
+  refleja el cambio, el evento se marca `confirmed`.
+- **pg_cron** llama cada minuto (con `pg_net`) a `POST /api/cron/tick`, que hace tres cosas:
+  1) sincroniza las misiones activas con `getMultipleAccounts`; 2) envía `crank_expire` y
+  `crank_auto_approve` a las misiones vencidas; 3) procesa el outbox.
+- **No hay máquina de estados en TypeScript** (constitución IV). La UI calcula etiquetas como
+  "pago en proceso" mirando los eventos `pending`.
 
-**Rationale**: la lógica está en un solo lenguaje y es fácil de testear. La garantía contra
-duplicados la da la DB, no el código.
-
-**Alternatives considered**: funciones plpgsql para todo (difíciles de testear y de mantener para un
-builder solo); Edge Functions (otro runtime más). El diseño mencionaba Edge Functions para
-Firecrawl, pero se reemplazan por un route handler llamado desde pg_cron, así hay un solo runtime.
+**Alternatives considered**: duplicar la máquina en TypeScript (dos fuentes de verdad); un indexer
+de eventos (Helius webhooks; queda como mejora).
 
 ## R5. Mapas, KML, ortomosaico y comparación
 
 **Decision**:
-- `react-leaflet` + `leaflet`, cargado con `next/dynamic` y `ssr: false`.
-- Dibujo de polígonos: `@geoman-io/leaflet-geoman-free`.
-- Hectáreas: `@turf/area`.
-- KML: **plantilla de texto escrita a mano** (un polígono por archivo, unas 15 líneas). No se agrega
-  una dependencia.
-- Ortomosaico: el piloto sube una **imagen web** (PNG, JPG o WebP) y sus límites (norte, sur, este,
-  oeste). Por defecto se rellenan con el bbox del polígono de la misión y se pueden editar. Se
-  muestra con `L.imageOverlay`.
-  `ponytail:` no se lee GeoTIFF ni se reproyecta UTM. Si hace falta, se agrega `geotiff` + `proj4`.
-- Base satelital: teselas de Esri World Imagery, usando una versión de **Esri Wayback** con fecha de
-  captura conocida, para poder mostrar esa fecha en el deslizador (se verifica la URL de la
-  versión al implementar).
-- Deslizador: un `<input type="range">` que aplica `clip-path` al panel del overlay. No se agrega un
-  plugin.
+- `react-leaflet` + `leaflet` con `ssr: false`.
+- Dibujo con `@geoman-io/leaflet-geoman-free` y hectáreas con `@turf/area`.
+- KML con una plantilla escrita a mano.
+- Ortomosaico como imagen web (PNG, JPG o WebP) con sus límites, mostrada con `L.imageOverlay`.
+  `ponytail:` no se lee GeoTIFF ni se reproyecta UTM; si hace falta, `geotiff` + `proj4`.
+- Base satelital de Esri Wayback con fecha conocida.
+- Deslizador con `<input type="range">` + `clip-path`.
 
-**Rationale**: es lo mínimo que cubre FR-006 a FR-008 y FR-023. Leaflet maneja overlays raster de
-forma simple.
-
-**Alternatives considered**: MapLibre + terra-draw + maplibre-gl-compare (más potente, pero exige
-más configuración de estilos y teselas); el plugin leaflet-side-by-side (no es necesario).
+**Alternatives considered**: MapLibre + terra-draw (más configuración); el plugin side-by-side.
 
 ## R6. Alertas oficiales (Firecrawl)
 
-**Decision**: `@mendable/firecrawl-js` en `POST /api/cron/alerts`, que pg_cron llama cada hora. Se
-usa `scrape` con extracción JSON guiada por un esquema (`peligro`, `zona` con departamento, provincia
-y distrito, `fecha` y `url`). Las alertas se ubican en el **centroide del distrito** usando una tabla
-estática de ubigeos de Perú con lat/lng (un JSON en el repo). "Crear misión aquí" prellena un
-polígono cuadrado de unas 50 ha alrededor del centroide. Si la zona no se reconoce, la alerta sale en
-la lista sin punto en el mapa (caso borde del spec). Las alertas guardadas quedan como respaldo
-(FR-032).
-
-**Rationale**: con puntos por centroide basta para la demo, y evita cargar los polígonos de todos los
-distritos.
-
-**Alternatives considered**: GeoJSON completo de distritos (pesado); geocodificación externa (otra
-dependencia en vivo).
+**Decision**: `@mendable/firecrawl-js` en `POST /api/cron/alerts` (pg_cron cada hora), con `scrape`
+y extracción JSON por esquema. Cada alerta se ubica en el centroide de su distrito (JSON estático de
+ubigeos). "Crear misión aquí" prellena un cuadrado de unas 50 ha. Las alertas guardadas sirven de
+respaldo.
 
 ## R7. Archivos y límites de subida
 
-**Decision**: Supabase Storage con un bucket público de solo lectura `deliveries`. El cliente sube
-**directo a Storage** con una URL firmada que genera el servidor (`createSignedUploadUrl`), porque
-Vercel limita el cuerpo de una función a unos 4.5 MB. Al enviar la entrega, el servidor descarga
-cada archivo y calcula su **SHA-256**. La huella que vale es la del servidor. El límite por archivo
-es el del plan de Supabase (50 MB en el plan gratis; se verifica al crear el proyecto) y se valida
-también en el cliente antes de subir (FR-021).
-
-**Rationale**: evita el límite de Vercel, y la huella registrada corresponde a lo que realmente
-quedó guardado.
+**Decision**: Supabase Storage (bucket `deliveries` público de solo lectura). El cliente sube directo
+con una URL firmada (Vercel limita el cuerpo a unos 4.5 MB). El servidor calcula el SHA-256 por
+streaming, y ese hash es el que se envía en `submit_delivery`. El límite es el del plan de Supabase
+(50 MB por archivo en el gratis; se verifica), con un tope de 200 MB por entrega.
 
 ## R8. UI, pruebas y deploy
 
 **Decision**:
-- UI: Next.js App Router con TypeScript, Tailwind y shadcn/ui. Textos en español. Guías de las
-  skills `impeccable`, `web-design-guidelines` y `vercel-react-best-practices`.
-- Pruebas: **Vitest** solo para lógica pura: máquina de estados, cálculo 50/50, plazos,
-  idempotencia (con la key), plantilla KML y formato del memo (constitución VII).
-- Deploy: Vercel (Hobby) + Supabase Cloud. pg_cron y pg_net se activan como extensiones de
-  Supabase.
-- Equivalente en soles: una constante `PEN_PER_USD = 3.75`, mostrada como "aprox."
-  `ponytail:` tasa fija; si hace falta, se lee una API de tipo de cambio.
-
-**Rationale**: stack decidido por el usuario y mínimo para cumplir el spec.
+- UI: Next.js App Router con TypeScript, Tailwind y shadcn/ui, en español. Skills `impeccable`,
+  `web-design-guidelines` y `vercel-react-best-practices`.
+- Pruebas: **tests del programa** en Rust con LiteSVM (`anchor test` en WSL, con el `Clock`
+  adelantado) y **Vitest** off-chain para KML, intents y `nextAction` (constitución VII).
+- Deploy: el programa en devnet con `anchor deploy` desde WSL; la web en Vercel (Hobby) + Supabase Cloud con
+  pg_cron y pg_net.
+- Equivalente en soles: `PEN_PER_USD = 3.75` "aprox." (`ponytail:` tasa fija).
