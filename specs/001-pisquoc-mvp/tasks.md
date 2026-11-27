@@ -276,7 +276,7 @@ no es el operador.
 - [x] T083 [P] Revisión de seguridad, con el resultado en `specs/001-pisquoc-mvp/checklists/security.md`:
   - **Programa:** guía de seguridad de `solana-dev` (signers, `has_one`, seeds, mint, checked math, `init_if_needed`).
   - **Web:** `server-only`, RLS (que la anon key no pueda escribir), `x-cron-secret`, `requireAdmin`, y que las direcciones y montos los decida siempre el servidor.
-- [ ] T084 Deploy de la web con la skill `deploy-to-vercel`: variables de entorno, URL de producción en el secreto del cron (T033) y verificación del tick
+- [x] T084 Deploy de la web con la skill `deploy-to-vercel`: variables de entorno, URL de producción en el secreto del cron (T033) y verificación del tick
 - [ ] T085 Recorrer V1–V13 de `specs/001-pisquoc-mvp/quickstart.md` en la URL pública y corregir lo que falle
 - [ ] T086 `README.md`: pitch (*pisqu* = pájaro + OC), Program ID y enlaces, arquitectura, qué garantiza el programa y qué no (la confianza en el operador), qué es simulado, y el guion de la demo. **Manual (usuario)**: grabar el video de respaldo
 
