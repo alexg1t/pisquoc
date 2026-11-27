@@ -38,10 +38,17 @@ const PLACES: Place[] = [
 ];
 
 const norm = (s?: string | null) =>
-  (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  (s ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 
-/** Busca la provincia; si no está, el departamento; si no, null (la alerta queda sin punto). */
+/**
+ * Busca la provincia; si no está, el departamento; si no, prueba la provincia como departamento
+ * (algunas fuentes ponen el departamento en otro campo). Si nada coincide: null (sin punto).
+ */
 export function locate(department?: string | null, province?: string | null): Place | null {
+  return lookup(department, province) ?? lookup(province, null);
+}
+
+function lookup(department?: string | null, province?: string | null): Place | null {
   const d = norm(department);
   if (!d) return null;
   const p = norm(province);
