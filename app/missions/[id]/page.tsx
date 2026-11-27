@@ -1,0 +1,199 @@
+"use client";
+
+import Link from "next/link";
+import { use, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { AreaMap, OrthoCompareMap } from "@/components/map";
+import { Countdown, FundingBar, Money, StatusBadge, TypeBadge } from "@/components/missions/bits";
+import { DonateDialog } from "@/components/missions/DonateDialog";
+import { Timeline } from "@/components/missions/Timeline";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useSession } from "@/components/providers/session";
+import { q, usePublic } from "@/lib/missions/hooks";
+import { PART_LABEL } from "@/lib/missions/labels";
+import { activeDeadline, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
+
+export default function MissionPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const s = useSession();
+  const [busy, setBusy] = useState(false);
+  const mission = usePublic<Mission>(() => q().from("missions").select("*").eq("id", id).single(), [id], 5000);
+  const events = usePublic<MissionEvent[]>(() => q().from("mission_events").select("*").eq("mission_id", id).order("created_at"), [id], 5000);
+  const deliveries = usePublic<Delivery[]>(
+    () => q().from("deliveries").select("*, delivery_files(*)").eq("mission_id", id).order("submitted_at"),
+    [id],
+    10000,
+  );
+  const m = mission.data;
+  const evs = useMemo(() => events.data ?? [], [events.data]);
+  const donations = evs.filter((e) => e.type === "donation" && e.status === "confirmed");
+  const ortho = [...(deliveries.data ?? [])].reverse().find((d) => d.part === "ortho" && d.ortho_bounds && d.review_status !== "rejected");
+  const orthoFile = ortho?.delivery_files?.find((f) => f.kind === "ortho_image");
+  const pendingReview = (deliveries.data ?? []).find((d) => d.review_status === "pending");
+
+  if (mission.error) return <p className="text-muted-foreground">{mission.error}</p>;
+  if (!m) return <div className="h-96 animate-pulse rounded-xl bg-muted" />;
+
+  const deadline = activeDeadline(m);
+  const isCreator = s.profile?.id === m.creator_id;
+  const isPilot = s.profile?.id === m.pilot_id;
+  const expired = deadline && Date.parse(deadline.at) <= Date.now();
+  const retained = BigInt(m.funded_usdc) - BigInt(m.paid_usdc) - BigInt(m.refunded_usdc);
+
+  const reload = () => {
+    void mission.reload();
+    void events.reload();
+    void deliveries.reload();
+  };
+
+  async function act(url: string, ok: string, method = "POST") {
+    setBusy(true);
+    try {
+      await s.authFetch(url, { method, json: method === "POST" ? {} : undefined });
+      toast.success(ok);
+      reload();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <TypeBadge type={m.type} demo={m.demo} />
+            <StatusBadge status={m.status} />
+            {m.requires_license && <span className="text-xs text-muted-foreground">Exige licencia verificada</span>}
+          </div>
+          <h1 className="font-display text-3xl leading-tight sm:text-4xl">{m.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {m.hectares} ha
+            {m.type === "mapping" && ` · altura ${m.altitude_m} m · traslape ${m.overlap_front_pct}/${m.overlap_side_pct} %`}
+          </p>
+        </div>
+
+        {ortho && orthoFile ? (
+          <OrthoCompareMap area={m.area} imageUrl={publicFileUrl(orthoFile.storage_path)} bounds={ortho.ortho_bounds!} capturedOn={ortho.ortho_captured_on} />
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-border">
+            <AreaMap area={m.area} height={360} />
+          </div>
+        )}
+
+        {m.description && <p className="whitespace-pre-line leading-relaxed">{m.description}</p>}
+
+        {(deliveries.data ?? []).length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-display text-xl">Entregas del piloto</h2>
+            {(deliveries.data ?? []).map((d) => (
+              <article key={d.id} className="space-y-2 rounded-xl border border-border bg-card p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <span className="font-medium capitalize">
+                    {PART_LABEL[d.part]} · intento {d.attempt}
+                  </span>
+                  <span className="text-muted-foreground">{{ pending: "En revisión", approved: "Aprobada", auto_approved: "Aprobada automáticamente", rejected: "Rechazada" }[d.review_status]}</span>
+                </div>
+                {d.note && <p className="text-sm">{d.note}</p>}
+                {d.reject_reason && <p className="text-sm text-rose-700">Motivo del rechazo: {d.reject_reason}</p>}
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {d.delivery_files?.map((f) => (
+                    <li key={f.id}>
+                      <a href={publicFileUrl(f.storage_path)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-border">
+                        {f.mime.startsWith("image/") && f.mime !== "image/tiff" ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={publicFileUrl(f.storage_path)} alt={`Archivo ${f.kind}`} className="aspect-square w-full object-cover" loading="lazy" />
+                        ) : (
+                          <span className="flex aspect-square items-center justify-center bg-muted text-xs">{f.kind}</span>
+                        )}
+                      </a>
+                      <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground" title={f.sha256}>
+                        huella {f.sha256.slice(0, 10)}…
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                <p className="font-mono text-[10px] text-muted-foreground">Manifiesto registrado onchain: {d.manifest_sha256}</p>
+              </article>
+            ))}
+          </section>
+        )}
+      </div>
+
+      <aside className="space-y-6">
+        <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+          <FundingBar m={m} donors={donations.length} />
+          {deadline && (
+            <p className="text-sm">
+              <Countdown at={deadline.at} label={deadline.label} />
+            </p>
+          )}
+          <DonateDialog m={m} onDone={reload} />
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <dt className="text-muted-foreground">Donado</dt>
+            <dd className="text-right"><Money v={m.funded_usdc} /></dd>
+            <dt className="text-muted-foreground">Pagado al piloto</dt>
+            <dd className="text-right"><Money v={m.paid_usdc} /></dd>
+            <dt className="text-muted-foreground">Reembolsado</dt>
+            <dd className="text-right"><Money v={m.refunded_usdc} /></dd>
+            <dt className="text-muted-foreground">En el depósito</dt>
+            <dd className="text-right"><Money v={retained} /></dd>
+          </dl>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <a className="underline underline-offset-2" href={explorerAddress(m.onchain_address)} target="_blank" rel="noreferrer">
+              Ver la misión en el registro público
+            </a>
+            <a className="underline underline-offset-2" href={explorerAddress(m.vault_address)} target="_blank" rel="noreferrer">
+              Ver el depósito
+            </a>
+          </div>
+        </section>
+
+        <section className="flex flex-wrap gap-2">
+          {s.profile && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => act(`/api/missions/${m.id}/follow`, "Ahora sigues esta misión")}>
+              Seguir misión
+            </Button>
+          )}
+          {m.type === "mapping" && (
+            <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/missions/${m.id}/kml`}>
+              Descargar KML del plan de vuelo
+            </a>
+          )}
+          {m.status === "available" && s.profile && !isCreator && (
+            <Button size="sm" disabled={busy} onClick={() => act(`/api/missions/${m.id}/take`, "Tomaste la misión: tu plazo empezó")}>
+              Tomar misión
+            </Button>
+          )}
+          {isPilot && ["in_flight", "processing_ortho"].includes(m.status) && (
+            <Link className={buttonVariants({ size: "sm" })} href="/pilot">
+              Subir entrega
+            </Link>
+          )}
+          {isCreator && pendingReview && (
+            <Link className={buttonVariants({ size: "sm" })} href={`/review/${pendingReview.id}`}>
+              Revisar entrega
+            </Link>
+          )}
+        </section>
+
+        {expired && (
+          <section className="rounded-xl border border-dashed border-border p-4 text-sm">
+            <p className="font-medium">El plazo venció</p>
+            <p className="text-muted-foreground">
+              El sistema lo aplica solo en menos de un minuto. Cualquiera puede ejecutarlo también, sin depender de la plataforma:
+            </p>
+            <code className="mt-2 block overflow-x-auto rounded bg-muted p-2 text-xs">npx tsx scripts/crank.ts {m.id}</code>
+          </section>
+        )}
+
+        <section className="space-y-3">
+          <h2 className="font-display text-xl">Línea de tiempo</h2>
+          <Timeline events={evs} />
+        </section>
+      </aside>
+    </div>
+  );
+}

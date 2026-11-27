@@ -1,0 +1,170 @@
+"use client";
+
+import { PollarProvider, usePollar } from "@pollar/react";
+import "@pollar/react/styles.css";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+
+export type Profile = {
+  id: string;
+  display_name: string | null;
+  solana_address: string;
+  kyc_status: string;
+  license_status: string;
+  is_admin: boolean;
+};
+
+type Session = {
+  profile: Profile | null;
+  loading: boolean;
+  mode: "pollar" | "demo" | null;
+  pollarAvailable: boolean;
+  demoAvailable: boolean;
+  /** fetch con la identidad del usuario (Pollar o demo). Lanza Error con el mensaje del servidor. */
+  authFetch: <T = unknown>(url: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
+  loginPollar: () => void;
+  loginDemo: (user: string) => void;
+  logout: () => void;
+  refresh: () => Promise<void>;
+  sendPayment: ((p: { destination: string; amount: string; mint: string }) => Promise<string>) | null;
+};
+
+const Ctx = createContext<Session | null>(null);
+export const useSession = () => {
+  const s = useContext(Ctx);
+  if (!s) throw new Error("useSession fuera de SessionProvider");
+  return s;
+};
+
+const DEMO_KEY = "pisquoc-demo-user";
+const PUBLISHABLE = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
+const DEMO = process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
+
+type PollarBridge = {
+  token: string | null;
+  address: string | null;
+  open: () => void;
+  logout: () => void;
+  sendPayment: Session["sendPayment"];
+};
+
+function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge | null }) {
+  const [demoUser, setDemoUser] = useState<string | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setDemoUser(localStorage.getItem(DEMO_KEY));
+  }, []);
+
+  const mode: Session["mode"] = demoUser ? "demo" : pollar?.token ? "pollar" : null;
+
+  const authFetch = useCallback<Session["authFetch"]>(
+    async (url, init = {}) => {
+      const headers = new Headers(init.headers);
+      if (demoUser) headers.set("x-demo-user", demoUser);
+      else if (pollar?.token) {
+        headers.set("authorization", `Bearer ${pollar.token}`);
+        if (pollar.address) headers.set("x-solana-address", pollar.address);
+      }
+      let body = init.body;
+      if (init.json !== undefined) {
+        headers.set("content-type", "application/json");
+        body = JSON.stringify(init.json);
+      }
+      const res = await fetch(url, { ...init, headers, body });
+      if (res.status === 204) return undefined as never;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message ?? "Algo salió mal");
+      return data;
+    },
+    [demoUser, pollar?.token, pollar?.address],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!mode) {
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { profile } = await authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} });
+      setProfile(profile);
+    } catch {
+      setProfile(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [mode, authFetch]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const value = useMemo<Session>(
+    () => ({
+      profile,
+      loading,
+      mode,
+      pollarAvailable: !!pollar,
+      demoAvailable: DEMO,
+      authFetch,
+      loginPollar: () => pollar?.open(),
+      loginDemo: (u) => {
+        localStorage.setItem(DEMO_KEY, u);
+        setDemoUser(u);
+      },
+      logout: () => {
+        localStorage.removeItem(DEMO_KEY);
+        setDemoUser(null);
+        pollar?.logout();
+        setProfile(null);
+      },
+      refresh,
+      sendPayment: mode === "pollar" ? pollar?.sendPayment ?? null : null,
+    }),
+    [profile, loading, mode, pollar, authFetch, refresh],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+function PollarBridgeProvider({ children }: { children: ReactNode }) {
+  const p = usePollar();
+  const [token, setToken] = useState<string | null>(null);
+  const client = p.getClient();
+
+  useEffect(() => {
+    const read = () => {
+      const s = client.getAuthState();
+      setToken(s.step === "authenticated" ? s.session.token.accessToken : null);
+    };
+    read();
+    return client.onAuthStateChange(read);
+  }, [client]);
+
+  const address = p.wallets.find((w) => w.chain === "SOLANA")?.address ?? null;
+  const bridge = useMemo<PollarBridge>(
+    () => ({
+      token,
+      address,
+      open: p.openLoginModal,
+      logout: () => void client.logout(),
+      sendPayment: async ({ destination, amount, mint }) => {
+        const out = await client.sendPayment({ chain: "SOLANA", destination, amount, mint });
+        if (out.status === "success" || out.status === "pending") return out.hash;
+        throw new Error(out.status === "error" ? "El pago no se pudo completar" : "El pago requiere confirmación adicional");
+      },
+    }),
+    [token, address, p.openLoginModal, client],
+  );
+  return <Core pollar={bridge}>{children}</Core>;
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  if (!PUBLISHABLE) return <Core pollar={null}>{children}</Core>;
+  return (
+    <PollarProvider client={{ apiKey: PUBLISHABLE }}>
+      <PollarBridgeProvider>{children}</PollarBridgeProvider>
+    </PollarProvider>
+  );
+}

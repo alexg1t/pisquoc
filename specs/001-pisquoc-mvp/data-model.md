@@ -80,7 +80,7 @@ cambio de estado.
 | mission_id | uuid FK | |
 | pilot_id | uuid FK | |
 | part | enum `single\|raw\|ortho` | |
-| attempt | int (1 o 2) | UNIQUE (mission_id, part, attempt) |
+| attempt | int (1 o 2) | Se cuenta desde la última toma del piloto. Sin UNIQUE: si otro piloto toma la misión, vuelve a empezar en 1. El máximo de un reenvío lo impone el programa (`Mission.reject_count`) |
 | note | text | Obligatoria en `single` |
 | manifest_sha256 | text | SHA-256 de la lista ordenada de los sha256 de los archivos. Es el `hash` de `submit_delivery` |
 | ortho_bounds | jsonb NULL | `{north,south,east,west}` en grados. Obligatorio si `part = ortho` |

@@ -93,7 +93,7 @@ y el cliente TypeScript está generado.
 - [ ] T020 Migración `supabase/migrations/0001_schema.sql` con los enums y tablas de `data-model.md`:
   - `profiles.pollar_user_id` (UNIQUE NOT NULL), `profiles.solana_address` (NOT NULL), `profiles.kyc_status`, `profiles.license_status`, `profiles.license_file_path` (NULL) y `profiles.is_admin`.
   - `missions.onchain_address` (UNIQUE NOT NULL), `missions.vault_address`, `missions.type`, `missions.area`, `missions.hectares`, `missions.altitude_m`, `missions.overlap_front_pct`, `missions.overlap_side_pct`, `missions.goal_usdc`, `missions.requires_license`, `missions.demo`, `missions.status`, `missions.current_part`, `missions.reject_count`, `missions.funded_usdc`, `missions.paid_usdc`, `missions.refunded_usdc`, los cuatro `missions.*_deadline` y `missions.synced_at`. CHECK de `missions.creator_id` ≠ `missions.pilot_id` y de los campos de vuelo obligatorios en mapeo.
-  - `deliveries.part`, `deliveries.attempt` (UNIQUE mission_id+part+attempt), `deliveries.review_status` y `deliveries.manifest_sha256`.
+  - `deliveries.part`, `deliveries.attempt` (1 o 2, contado desde la última toma; sin UNIQUE), `deliveries.review_status` y `deliveries.manifest_sha256`.
   - `delivery_files.kind`.
   - `mission_events.type`, `mission_events.instruction`, `mission_events.status`, `mission_events.idempotency_key` (UNIQUE NOT NULL), `mission_events.actor_id` (NULL), `mission_events.amount_usdc`, `mission_events.related_event_id`, `mission_events.tx_signature` y `mission_events.attempts`.
   - `alerts.source`, `alerts.timing`, `alerts.ubigeo`, `alerts.department`, `alerts.province`, `alerts.district` (NULL) y el UNIQUE source+url+hazard+ubigeo.

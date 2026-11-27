@@ -1,0 +1,96 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useSession } from "@/components/providers/session";
+
+type Pending = { id: string; display_name: string; email: string | null; kyc_status: string; license_status: string; license_url: string | null };
+
+export default function AdminPage() {
+  const s = useSession();
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!s.profile?.is_admin) return;
+    try {
+      setPending((await s.authFetch<{ profiles: Pending[] }>("/api/admin/pending")).profiles);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }, [s]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!s.profile?.is_admin) return <p className="text-muted-foreground">Solo para administradores.</p>;
+
+  async function post(url: string, json: unknown, ok: string) {
+    setBusy(true);
+    try {
+      await s.authFetch(url, { method: "POST", json });
+      toast.success(ok);
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-8">
+      <h1 className="font-display text-3xl">Administración</h1>
+      <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+        <h2 className="font-medium">Demo</h2>
+        <p className="text-sm text-muted-foreground">
+          Crea los usuarios demo, alertas de respaldo y dos misiones demo financiadas en el depósito (plazos de minutos).
+        </p>
+        <Button disabled={busy} onClick={() => post("/api/admin/demo/seed", {}, "Demo cargada")}>
+          {busy ? "Cargando…" : "Cargar demo"}
+        </Button>
+      </section>
+      <section className="space-y-3">
+        <h2 className="font-display text-2xl">Verificaciones pendientes</h2>
+        {pending.length === 0 && <p className="text-sm text-muted-foreground">No hay pendientes.</p>}
+        <ul className="space-y-2">
+          {pending.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-sm">
+              <span>
+                {p.display_name} {p.email && <span className="text-muted-foreground">· {p.email}</span>}
+              </span>
+              <span className="flex flex-wrap gap-2">
+                {p.kyc_status === "pending" && (
+                  <>
+                    <Button size="sm" onClick={() => post(`/api/admin/profiles/${p.id}`, { kyc: "simulated_approved" }, "KYC aprobado (simulado)")}>
+                      Aprobar KYC (simulado)
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => post(`/api/admin/profiles/${p.id}`, { kyc: "rejected" }, "KYC rechazado")}>
+                      Rechazar KYC
+                    </Button>
+                  </>
+                )}
+                {p.license_status === "pending" && (
+                  <>
+                    {p.license_url && (
+                      <a className="underline" href={p.license_url} target="_blank" rel="noreferrer">
+                        Ver licencia
+                      </a>
+                    )}
+                    <Button size="sm" onClick={() => post(`/api/admin/profiles/${p.id}`, { license: "verified" }, "Licencia verificada")}>
+                      Verificar licencia
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => post(`/api/admin/profiles/${p.id}`, { license: "rejected" }, "Licencia rechazada")}>
+                      Rechazar
+                    </Button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

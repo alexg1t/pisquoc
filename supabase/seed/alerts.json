@@ -1,0 +1,24 @@
+[
+  {
+    "source": "senamhi",
+    "hazard": "Lluvias de moderada a fuerte intensidad",
+    "timing": "forecast",
+    "department": "Lima",
+    "province": "Huarochirí",
+    "district": null,
+    "issued_at": null,
+    "url": "https://www.senamhi.gob.pe/?p=aviso-meteorologico",
+    "note": "Respaldo de demo (constitución VIII). Reemplazar con un snapshot real tras ejecutar /api/cron/alerts."
+  },
+  {
+    "source": "indeci",
+    "hazard": "Huaico",
+    "timing": "occurred",
+    "department": "Cusco",
+    "province": "Cusco",
+    "district": null,
+    "issued_at": null,
+    "url": "https://portal.indeci.gob.pe/emergencias/",
+    "note": "Respaldo de demo."
+  }
+]
