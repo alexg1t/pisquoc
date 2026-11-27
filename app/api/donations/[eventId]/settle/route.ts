@@ -3,7 +3,8 @@ import { z } from "zod";
 import { ApiError, json, parseBody, route, ser } from "@/lib/api/http";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/supabase/server";
-import { distanceKm, loadMission, proportionalShare, remaining } from "@/lib/missions/service";
+import { distanceKm, loadMission, proportionalShare } from "@/lib/missions/service";
+import { BONUS_OPEN } from "@/lib/missions/types";
 import { createEvent, keys } from "@/lib/ledger/events";
 import { processPending } from "@/lib/ledger/processor";
 
@@ -35,11 +36,12 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ e
       idempotency_key: keys.settle(donation.id),
     }));
   } else {
+    if (donation.actor_id === m.creator_id) throw new ApiError(403, "CREATOR_REFUND_ONLY", "Al creador se le devuelve su pago automáticamente");
     if (!b.targetMissionId) throw new ApiError(400, "TARGET_REQUIRED", "Elige la misión destino");
     const t = await loadMission(b.targetMissionId);
-    if (t.status !== "funding") throw new ApiError(409, "TARGET_NOT_FUNDING", "La misión destino no está recibiendo fondos");
+    if (!BONUS_OPEN.includes(t.status)) throw new ApiError(409, "TARGET_NOT_OPEN", "La misión destino no está recibiendo bonos");
+    if (t.pilot_id === user.id) throw new ApiError(403, "PILOT_CANNOT_DONATE", "No puedes pasar tu aporte a la misión que estás volando");
     if (distanceKm(m.area, t.area) > 50) throw new ApiError(409, "TARGET_TOO_FAR", "La misión destino debe estar a 50 km o menos");
-    if (share > remaining(t)) throw new ApiError(409, "EXCEEDS_REMAINING", "Tu aporte no cabe en lo que le falta a esa misión");
     const newDonationId = randomUUID();
     ({ event } = await createEvent({
       mission_id: m.id,

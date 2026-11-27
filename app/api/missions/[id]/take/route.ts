@@ -1,5 +1,5 @@
 import { ApiError, json, route, ser } from "@/lib/api/http";
-import { kycOk, requireUser } from "@/lib/auth";
+import { kycOk, requireRole, requireUser } from "@/lib/auth";
 import { db } from "@/lib/supabase/server";
 import { loadMission } from "@/lib/missions/service";
 import { createEvent, keys } from "@/lib/ledger/events";
@@ -9,6 +9,7 @@ export const maxDuration = 60;
 
 export const POST = route(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const user = await requireUser(req);
+  requireRole(user, "member");
   const m = await loadMission((await params).id);
   if (!kycOk(user)) throw new ApiError(403, "KYC_REQUIRED", "Completa la verificación de identidad para volar");
   if (m.requires_license && user.license_status !== "verified") {

@@ -11,10 +11,12 @@ export const flag = (name: string) => process.env[name] === "true";
 
 export const isDemo = () => flag("DEMO_MODE");
 
-export function demoDurations(): [number, number, number, number] {
-  const parts = (process.env.DEMO_DURATIONS ?? "300,120,180,120").split(",").map(Number);
-  if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n) || n < 5)) {
-    throw new Error("DEMO_DURATIONS inválido");
+/** Segundos de demo: pago base, vuelo, ortomosaico, revisión, toma y ventana para reasignar. */
+export function demoDurations(): { funding: number; flight: number; ortho: number; review: number; take: number; claim: number } {
+  const parts = (process.env.DEMO_DURATIONS ?? "300,120,180,120,600,120").split(",").map(Number);
+  if (parts.length !== 6 || parts.some((n) => !Number.isFinite(n) || n < 5)) {
+    throw new Error("DEMO_DURATIONS inválido: se esperan 6 valores (pago,vuelo,orto,revisión,toma,reclamo)");
   }
-  return parts as [number, number, number, number];
+  const [funding, flight, ortho, review, take, claim] = parts;
+  return { funding, flight, ortho, review, take, claim };
 }

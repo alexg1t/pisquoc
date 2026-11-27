@@ -26,6 +26,8 @@ export type MissionRow = {
   ortho_deadline: string | null;
   review_deadline: string | null;
   funding_deadline: string | null;
+  take_deadline: string | null;
+  failed_at: string | null;
 };
 
 export async function loadMission(id: string): Promise<MissionRow> {
@@ -35,7 +37,6 @@ export async function loadMission(id: string): Promise<MissionRow> {
   return data as MissionRow;
 }
 
-export const remaining = (m: MissionRow) => BigInt(m.goal_usdc) - BigInt(m.funded_usdc);
 
 /** Haversine en km (para reasignar a misiones de la misma zona). */
 export function distanceKm(a: GeoJSON.Polygon, b: GeoJSON.Polygon): number {
@@ -59,7 +60,7 @@ export function payoutFor(m: MissionRow): bigint {
 }
 
 /** share = amount × (funded − paid) / funded (igual que proportional_share en el programa). */
-export function proportionalShare(amount: bigint, m: MissionRow): bigint {
+export function proportionalShare(amount: bigint, m: Pick<MissionRow, "funded_usdc" | "paid_usdc">): bigint {
   const funded = BigInt(m.funded_usdc);
   return funded === 0n ? 0n : (amount * (funded - BigInt(m.paid_usdc))) / funded;
 }

@@ -5,7 +5,6 @@ import { requireUser } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { db } from "@/lib/supabase/server";
 import { verifyIntent } from "@/lib/donations/intent";
-import { loadMission, remaining } from "@/lib/missions/service";
 import { verifyPayment } from "@/lib/solana/verify-payment";
 import { operatorSigner } from "@/lib/solana/client";
 import { syncMissions } from "@/lib/solana/sync";
@@ -13,6 +12,9 @@ import { createEvent, keys } from "@/lib/ledger/events";
 import { processPending } from "@/lib/ledger/processor";
 
 export const maxDuration = 60;
+
+// Errores del programa por los que el depósito no puede entrar nunca: se devuelve el pago.
+const NOT_DEPOSITED = ["DEADLINE_PASSED", "INVALID_STATE", "WRONG_BASE_AMOUNT", "PILOT_CANNOT_DONATE"];
 
 const Body = z.object({
   intentId: z.string().min(10),
@@ -62,30 +64,24 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
     await processPending([event.id]);
   } catch (e) {
     const code = (e as ApiError).code;
-    if (!(e instanceof ApiError) || !["EXCEEDS_REMAINING", "DEADLINE_PASSED", "INVALID_STATE"].includes(code)) throw e;
-    // El depósito no entró (otra donación completó la meta o venció el plazo): ajustar y devolver el resto.
+    if (!(e instanceof ApiError) || !NOT_DEPOSITED.includes(code)) throw e;
+    // El depósito no entró (la misión cambió de estado entre la intención y el depósito, o venció
+    // la ventana del pago base): se devuelve todo lo transferido al operador.
     await syncMissions([missionId]);
-    const m = await loadMission(missionId);
-    const left = m.status === "funding" ? remaining(m) : 0n;
-    const deposit = left < amount ? left : amount;
-    if (deposit > 0n) {
-      await db().from("mission_events").update({ amount_usdc: deposit.toString(), status: "pending", attempts: 0, last_error: null }).eq("id", event.id);
-      await processPending([event.id]);
-    }
-    const excess = amount - deposit;
-    if (excess > 0n && !simulated) {
+    if (!simulated) {
       const { event: refund } = await createEvent({
         mission_id: missionId,
         type: "excess_refund",
         instruction: "excess_transfer",
         actor_id: user.id,
-        amount_usdc: excess,
+        amount_usdc: amount,
         related_event_id: event.id,
         payload: { donor },
         idempotency_key: keys.excess(b.paymentSignature!),
       });
       await processPending([refund.id]).catch(() => undefined); // el tick reintenta si falla
     }
+    throw new ApiError(409, code, simulated ? e.message : e.message + ". Te devolvimos el pago.");
   }
 
   const { data } = await db().from("mission_events").select("*").eq("id", event.id).single().throwOnError();

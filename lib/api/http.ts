@@ -24,6 +24,8 @@ const PROGRAM_ERRORS: Record<number, [number, string, string]> = {
   6011: [400, "INVALID_DURATIONS", "Plazos inválidos"],
   6012: [400, "INVALID_SOURCE", "Origen inválido"],
   6013: [500, "MATH_OVERFLOW", "Error aritmético"],
+  6014: [409, "WRONG_BASE_AMOUNT", "El pago base debe ser exactamente el monto de la misión"],
+  6015: [403, "PILOT_CANNOT_DONATE", "No puedes sumar un bono a la misión que estás volando"],
 };
 
 /** Código de error del programa dentro de un error de RPC/simulación, si lo hay. */

@@ -15,6 +15,7 @@ export type Profile = {
   license_status: "none" | "pending" | "verified" | "rejected";
   license_file_path: string | null;
   is_admin: boolean;
+  role: "creator" | "member" | null;
 };
 
 const admins = () => (process.env.ADMIN_POLLAR_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -76,6 +77,13 @@ export async function requireAdmin(req: Request): Promise<Profile> {
   const p = await requireUser(req);
   if (!p.is_admin) throw new ApiError(403, "FORBIDDEN", "Solo para administradores");
   return p;
+}
+
+/** creator: crea y revisa misiones. member: vuela y dona. El admin también puede crear (misiones demo). */
+export function requireRole(p: Profile, role: "creator" | "member"): void {
+  if (p.role === role || (role === "creator" && p.is_admin)) return;
+  if (!p.role) throw new ApiError(403, "ROLE_REQUIRED", "Primero elige cómo vas a usar PisquOC");
+  throw new ApiError(403, "WRONG_ROLE", role === "creator" ? "Solo las cuentas de creador crean misiones" : "Las cuentas de creador no vuelan ni donan");
 }
 
 export const kycOk = (p: Profile) => p.kyc_status === "approved" || p.kyc_status === "simulated_approved";

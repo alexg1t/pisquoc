@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError, json, parseBody, route } from "@/lib/api/http";
-import { requireUser } from "@/lib/auth";
+import { requireRole, requireUser } from "@/lib/auth";
 import { db } from "@/lib/supabase/server";
 import { demoDurations } from "@/lib/env";
 import { hectares, validatePolygon } from "@/lib/geo/area";
@@ -17,7 +17,7 @@ const Body = z
     title: z.string().trim().min(3, "Título muy corto").max(120),
     description: z.string().trim().max(4000).default(""),
     area: z.unknown(),
-    goalUsdc: z.string().regex(/^\d+$/, "Meta inválida"),
+    goalUsdc: z.string().regex(/^\d+$/, "Pago al piloto inválido"),
     requiresLicense: z.boolean().default(false),
     altitudeM: z.number().int().min(20).max(120).optional(),
     overlapFrontPct: z.number().int().min(50).max(90).optional(),
@@ -31,11 +31,12 @@ const Body = z
 
 export const POST = route(async (req: Request) => {
   const user = await requireUser(req);
+  requireRole(user, "creator");
   const b = await parseBody(req, Body);
   if (b.demo && !user.is_admin) throw new ApiError(403, "FORBIDDEN", "Solo un admin crea misiones demo");
   const goal = BigInt(b.goalUsdc);
   const max = BigInt(process.env.MAX_GOAL_USDC ?? "5000000000");
-  if (goal <= 0n || goal > max) throw new ApiError(400, "BAD_GOAL", "La meta está fuera de rango");
+  if (goal <= 0n || goal > max) throw new ApiError(400, "BAD_GOAL", "El pago al piloto está fuera de rango");
   let area: GeoJSON.Polygon;
   try {
     area = validatePolygon(b.area);
@@ -66,7 +67,7 @@ export const POST = route(async (req: Request) => {
   });
   if (error) throw error;
 
-  const [funding, flight, ortho, review] = b.demo ? demoDurations().map(BigInt) : [];
+  const d = b.demo ? demoDurations() : null;
   try {
     const { signature } = await sendIxs([
       await createMissionIx({
@@ -75,10 +76,13 @@ export const POST = route(async (req: Request) => {
         goal,
         creator: user.solana_address,
         demo: b.demo,
-        durations: b.demo ? { funding, flight, ortho, review } : STANDARD_DURATIONS,
+        durations: d
+          ? { funding: BigInt(d.funding), flight: BigInt(d.flight), ortho: BigInt(d.ortho), review: BigInt(d.review), take: BigInt(d.take) }
+          : STANDARD_DURATIONS,
       }),
     ]);
     await syncMissions([id]);
+    // El cliente sigue con el pago base: POST /api/missions/:id/donations/intent por `goal`.
     return json({ id, onchainAddress: onchain, signature }, 201);
   } catch (e) {
     await db().from("missions").delete().eq("id", id); // no dejar espejos sin cuenta onchain

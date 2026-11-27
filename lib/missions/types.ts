@@ -27,8 +27,24 @@ export type Mission = {
   flight_deadline: string | null;
   ortho_deadline: string | null;
   review_deadline: string | null;
+  take_deadline: string | null;
+  failed_at: string | null;
   created_at: string;
 };
+
+/** Estados en que la misión acepta bonos (igual que `bonus_open` en el programa). */
+export const BONUS_OPEN = ["available", "in_flight", "in_review", "processing_ortho", "in_review_ortho"];
+
+/** goal_usdc es el pago base; lo que pase de ahí es bono para el piloto. */
+export const baseOf = (m: Pick<Mission, "goal_usdc" | "funded_usdc">) =>
+  BigInt(m.funded_usdc) < BigInt(m.goal_usdc) ? BigInt(m.funded_usdc) : BigInt(m.goal_usdc);
+export const bonusOf = (m: Pick<Mission, "goal_usdc" | "funded_usdc">) => {
+  const extra = BigInt(m.funded_usdc) - BigInt(m.goal_usdc);
+  return extra > 0n ? extra : 0n;
+};
+
+/** La misión falló sin que el creador pagara: no se muestra en el mapa ni en las listas públicas. */
+export const neverFunded = (m: Pick<Mission, "status" | "funded_usdc">) => m.status === "funding_failed" && BigInt(m.funded_usdc) === 0n;
 
 export type MissionEvent = {
   id: string;
@@ -79,7 +95,9 @@ export const explorerAddress = (a: string) => `https://explorer.solana.com/addre
 export function activeDeadline(m: Mission): { label: string; at: string } | null {
   switch (m.status) {
     case "funding":
-      return m.funding_deadline ? { label: "Cierre de la recaudación", at: m.funding_deadline } : null;
+      return m.funding_deadline ? { label: "Plazo para el pago del creador", at: m.funding_deadline } : null;
+    case "available":
+      return m.take_deadline ? { label: "Plazo para tomarla", at: m.take_deadline } : null;
     case "in_flight":
       return m.flight_deadline ? { label: "Plazo de entrega", at: m.flight_deadline } : null;
     case "processing_ortho":

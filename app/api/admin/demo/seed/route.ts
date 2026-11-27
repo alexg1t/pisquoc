@@ -16,10 +16,11 @@ import seedAlerts from "@/supabase/seed/alerts.json";
 
 export const maxDuration = 300;
 
+// Rosa crea misiones; Diego y Lucía vuelan y donan (hacen falta dos para que uno vuele y otro done).
 const DEMO_USERS = [
-  { pollar_user_id: "demo:creadora", display_name: "Rosa (creadora)", kyc_status: "none" },
-  { pollar_user_id: "demo:piloto", display_name: "Diego (piloto)", kyc_status: "simulated_approved", license_status: "verified" },
-  { pollar_user_id: "demo:donante", display_name: "Lucía (donante)", kyc_status: "none" },
+  { pollar_user_id: "demo:creadora", display_name: "Rosa (creadora)", kyc_status: "none", role: "creator" },
+  { pollar_user_id: "demo:piloto", display_name: "Diego", kyc_status: "simulated_approved", license_status: "verified", role: "member" },
+  { pollar_user_id: "demo:donante", display_name: "Lucía", kyc_status: "none", role: "member" },
 ] as const;
 
 /** Set de demo (FR-035, constitución VIII). Solo con DEMO_MODE=true. */
@@ -30,8 +31,9 @@ export const POST = route(async (req: Request) => {
   // Perfiles demo con wallets propias (nunca firman: firma el operador).
   const profiles: Record<string, { id: string; solana_address: string }> = {};
   for (const u of DEMO_USERS) {
-    const { data: existing } = await db().from("profiles").select("id,solana_address").eq("pollar_user_id", u.pollar_user_id).maybeSingle().throwOnError();
+    const { data: existing } = await db().from("profiles").select("id,solana_address,role").eq("pollar_user_id", u.pollar_user_id).maybeSingle().throwOnError();
     if (existing) {
+      if (!existing.role) await db().from("profiles").update({ role: u.role }).eq("id", existing.id).throwOnError();
       profiles[u.pollar_user_id] = existing;
       continue;
     }
@@ -48,10 +50,13 @@ export const POST = route(async (req: Request) => {
   });
   await db().from("alerts").upsert(alertRows, { onConflict: "source,url,hazard,ubigeo" }).throwOnError();
 
-  // Dos misiones demo financiadas con fiat simulado (quedan "disponibles" para la demo).
+  // Dos misiones demo: Rosa paga el vuelo (fiat simulado) y Lucía suma un bono. Quedan "disponibles".
+  // Todo sale del fondo de USDC del operador: montos chicos.
   const creator = profiles["demo:creadora"];
   const donor = profiles["demo:donante"];
-  const [funding, flight, ortho, review] = demoDurations().map(BigInt);
+  const d = demoDurations();
+  const durations = { funding: BigInt(d.funding), flight: BigInt(d.flight), ortho: BigInt(d.ortho), review: BigInt(d.review), take: BigInt(d.take) };
+  const BONUS = 500_000n; // 0.50 USDC
   const created: string[] = [];
   const specs = [
     { type: "quick_report" as const, title: "Reporte rápido: daños por huaico en Cusco", place: locate("Cusco", "Cusco")!, goal: 2_000_000n },
@@ -67,12 +72,15 @@ export const POST = route(async (req: Request) => {
       altitude_m: s.type === "mapping" ? 80 : null, overlap_front_pct: s.type === "mapping" ? 75 : null,
       overlap_side_pct: s.type === "mapping" ? 65 : null, goal_usdc: s.goal.toString(), demo: true,
     }).throwOnError();
-    await sendIxs([await createMissionIx({ missionId: id, kind: s.type, goal: s.goal, creator: creator.solana_address, demo: true, durations: { funding, flight, ortho, review } })]);
-    const { event } = await createEvent({
-      mission_id: id, type: "donation", instruction: "deposit", actor_id: donor.id, amount_usdc: s.goal,
-      payload: { donor: (await operatorSigner()).address, source: "simulated", seed: true }, idempotency_key: `donation:seed:${id}`,
-    });
-    await processPending([event.id]);
+    await sendIxs([await createMissionIx({ missionId: id, kind: s.type, goal: s.goal, creator: creator.solana_address, demo: true, durations })]);
+    const fund = (await operatorSigner()).address;
+    for (const [actor, amount, key] of [[creator.id, s.goal, "base"], [donor.id, BONUS, "bonus"]] as const) {
+      const { event } = await createEvent({
+        mission_id: id, type: "donation", instruction: "deposit", actor_id: actor, amount_usdc: amount,
+        payload: { donor: fund, source: "simulated", seed: true }, idempotency_key: `donation:seed:${key}:${id}`,
+      });
+      await processPending([event.id]); // en orden: el bono solo entra cuando el pago base ya está
+    }
     await syncMissions([id]);
     created.push(id);
   }

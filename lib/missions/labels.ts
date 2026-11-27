@@ -1,7 +1,7 @@
 // Etiquetas en español (FR-029, FR-036). Sin jerga cripto.
 
 export const STATUS_LABEL: Record<string, string> = {
-  funding: "Recaudando",
+  funding: "Esperando el pago",
   available: "Disponible para pilotos",
   in_flight: "En vuelo",
   in_review: "En revisión",
@@ -9,7 +9,7 @@ export const STATUS_LABEL: Record<string, string> = {
   in_review_ortho: "Revisando ortomosaico",
   paid: "Pagada",
   partial: "Cerrada parcialmente",
-  funding_failed: "No alcanzó la meta",
+  funding_failed: "Cerrada: fondos devueltos",
 };
 
 export const STATUS_TONE: Record<string, string> = {
@@ -27,14 +27,15 @@ export const STATUS_TONE: Record<string, string> = {
 export const TYPE_LABEL: Record<string, string> = { quick_report: "Reporte rápido", mapping: "Mapeo" };
 
 export const EVENT_LABEL: Record<string, string> = {
-  donation: "Donación",
+  donation: "Bono para el piloto",
+  base_payment: "Pago del vuelo por el creador",
   take: "Un piloto tomó la misión",
   delivery: "Entrega del piloto",
   approval: "Aprobada y pagada al piloto",
   auto_approval: "Aprobada automáticamente (72 h) y pagada",
   rejection: "Entrega rechazada",
   expiry: "Plazo vencido",
-  refund: "Reembolso al donante",
+  refund: "Devolución",
   reassignment: "Aporte pasado a otra misión",
   excess_refund: "Devolución de excedente",
   withdrawal_simulated: "Retiro a Yape/BCP (simulado)",
