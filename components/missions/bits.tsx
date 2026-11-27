@@ -23,13 +23,19 @@ export function TypeBadge({ type, demo }: { type: string; demo?: boolean }) {
   );
 }
 
-/** Cuenta regresiva hacia un plazo (FR-026). */
-export function Countdown({ at, label }: { at: string; label?: string }) {
+/** Hora actual que se actualiza cada `ms` (evita llamar Date.now() en el render). */
+export function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), ms);
     return () => clearInterval(t);
-  }, []);
+  }, [ms]);
+  return now;
+}
+
+/** Cuenta regresiva hacia un plazo (FR-026). */
+export function Countdown({ at, label }: { at: string; label?: string }) {
+  const now = useNow();
   const ms = Date.parse(at) - now;
   const expired = ms <= 0;
   const soon = !expired && ms < 3600_000;

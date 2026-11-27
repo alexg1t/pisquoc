@@ -2,7 +2,7 @@
 
 import { PollarProvider, usePollar } from "@pollar/react";
 import "@pollar/react/styles.css";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type Profile = {
   id: string;
@@ -36,6 +36,16 @@ export const useSession = () => {
 };
 
 const DEMO_KEY = "pisquoc-demo-user";
+const DEMO_EVENT = "pisquoc-demo-change";
+const subscribeDemo = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  window.addEventListener(DEMO_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(DEMO_EVENT, cb);
+  };
+};
+const readDemo = () => localStorage.getItem(DEMO_KEY);
 const PUBLISHABLE = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
 const DEMO = process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
 
@@ -48,13 +58,15 @@ type PollarBridge = {
 };
 
 function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge | null }) {
-  const [demoUser, setDemoUser] = useState<string | null>(null);
+  const demoUser = useSyncExternalStore(subscribeDemo, readDemo, () => null);
+  const setDemoUser = (u: string | null) => {
+    if (u) localStorage.setItem(DEMO_KEY, u);
+    else localStorage.removeItem(DEMO_KEY);
+    window.dispatchEvent(new Event(DEMO_EVENT));
+  };
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setDemoUser(localStorage.getItem(DEMO_KEY));
-  }, []);
+  const [nonce, setNonce] = useState(0);
 
   const mode: Session["mode"] = demoUser ? "demo" : pollar?.token ? "pollar" : null;
 
@@ -77,29 +89,25 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       if (!res.ok) throw new Error(data?.error?.message ?? "Algo salió mal");
       return data;
     },
-    [demoUser, pollar?.token, pollar?.address],
+    [demoUser, pollar],
   );
 
-  const refresh = useCallback(async () => {
-    if (!mode) {
-      setProfile(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const { profile } = await authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} });
-      setProfile(profile);
-    } catch {
-      setProfile(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [mode, authFetch]);
+  const refresh = useCallback(async () => setNonce((n) => n + 1), []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let alive = true;
+    const load = mode
+      ? authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} }).then((r) => r.profile).catch(() => null)
+      : Promise.resolve(null);
+    void load.then((p) => {
+      if (!alive) return;
+      setProfile(p);
+      setLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode, authFetch, nonce]);
 
   const value = useMemo<Session>(
     () => ({
@@ -110,12 +118,8 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       demoAvailable: DEMO,
       authFetch,
       loginPollar: () => pollar?.open(),
-      loginDemo: (u) => {
-        localStorage.setItem(DEMO_KEY, u);
-        setDemoUser(u);
-      },
+      loginDemo: (u) => setDemoUser(u),
       logout: () => {
-        localStorage.removeItem(DEMO_KEY);
         setDemoUser(null);
         pollar?.logout();
         setProfile(null);

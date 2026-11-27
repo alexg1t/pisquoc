@@ -4,7 +4,7 @@ import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AreaMap, OrthoCompareMap } from "@/components/map";
-import { Countdown, FundingBar, Money, StatusBadge, TypeBadge } from "@/components/missions/bits";
+import { Countdown, FundingBar, Money, StatusBadge, TypeBadge, useNow } from "@/components/missions/bits";
 import { DonateDialog } from "@/components/missions/DonateDialog";
 import { Timeline } from "@/components/missions/Timeline";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,6 +17,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const s = useSession();
   const [busy, setBusy] = useState(false);
+  const now = useNow(5000);
   const mission = usePublic<Mission>(() => q().from("missions").select("*").eq("id", id).single(), [id], 5000);
   const events = usePublic<MissionEvent[]>(() => q().from("mission_events").select("*").eq("mission_id", id).order("created_at"), [id], 5000);
   const deliveries = usePublic<Delivery[]>(
@@ -37,7 +38,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   const deadline = activeDeadline(m);
   const isCreator = s.profile?.id === m.creator_id;
   const isPilot = s.profile?.id === m.pilot_id;
-  const expired = deadline && Date.parse(deadline.at) <= Date.now();
+  const expired = deadline && Date.parse(deadline.at) <= now;
   const retained = BigInt(m.funded_usdc) - BigInt(m.paid_usdc) - BigInt(m.refunded_usdc);
 
   const reload = () => {

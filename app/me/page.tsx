@@ -43,6 +43,7 @@ export default function MePage() {
     }
   }, [s]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; el setState ocurre tras el await
     void load();
     void q().from("missions").select("*").eq("status", "funding").then(({ data }) => setTargets((data ?? []) as Mission[]));
   }, [load]);

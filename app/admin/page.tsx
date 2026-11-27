@@ -21,6 +21,7 @@ export default function AdminPage() {
     }
   }, [s]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; el setState ocurre tras el await
     void load();
   }, [load]);
 
