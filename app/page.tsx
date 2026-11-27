@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { MissionsMap } from "@/components/map";
-import { FundingBar, StatusBadge, TypeBadge } from "@/components/missions/bits";
+import { PayBar, StatusBadge, TypeBadge } from "@/components/missions/bits";
 import { buttonVariants } from "@/components/ui/button";
 import { q, usePublic } from "@/lib/missions/hooks";
 import { STATUS_LABEL, TYPE_LABEL } from "@/lib/missions/labels";
-import type { Alert, Mission } from "@/lib/missions/types";
+import { neverFunded, type Alert, type Mission } from "@/lib/missions/types";
 
 export default function Home() {
   const router = useRouter();
@@ -18,7 +18,7 @@ export default function Home() {
   const alerts = usePublic<Alert[]>(() => q().from("alerts").select("*").order("fetched_at", { ascending: false }).limit(100), []);
 
   const list = useMemo(
-    () => (missions.data ?? []).filter((m) => (!status || m.status === status) && (!type || m.type === type)),
+    () => (missions.data ?? []).filter((m) => !neverFunded(m) && (!status || m.status === status) && (!type || m.type === type)),
     [missions.data, status, type],
   );
   const unlocated = (alerts.data ?? []).filter((a) => a.lat == null);
@@ -33,21 +33,21 @@ export default function Home() {
             Ojos en el cielo para las comunidades en riesgo.
           </h1>
           <p className="max-w-prose text-lg text-muted-foreground">
-            Financia vuelos de dron antes y después de un huaico, una inundación o un deslizamiento. Los pilotos vuelan,
-            entregan imágenes y cobran. Cada sol queda verificable hasta el vuelo que pagó.
+            Pide vuelos de dron antes y después de un huaico, una inundación o un deslizamiento. Quien crea la misión paga el
+            vuelo; cualquiera puede sumar un bono para el piloto. Cada sol queda verificable hasta el vuelo que pagó.
           </p>
           <div className="flex flex-wrap gap-2">
             <Link href="/missions/new" className={buttonVariants({ size: "lg" })}>
               Crear una misión
             </Link>
-            <Link href="/pilot" className={buttonVariants({ size: "lg", variant: "outline" })}>
-              Soy piloto de dron
+            <Link href="/me" className={buttonVariants({ size: "lg", variant: "outline" })}>
+              Vuelo o quiero donar
             </Link>
           </div>
         </div>
         <dl className="grid grid-cols-3 gap-3 text-center">
           {[
-            ["Misiones", missions.data?.length ?? "—"],
+            ["Misiones", missions.data ? list.length : "—"],
             ["Alertas oficiales", alerts.data?.length ?? "—"],
             ["Pagadas", missions.data?.filter((m) => m.status === "paid").length ?? "—"],
           ].map(([k, v]) => (
@@ -122,7 +122,7 @@ export default function Home() {
                 </div>
                 <h3 className="font-medium leading-snug">{m.title}</h3>
                 <p className="text-xs text-muted-foreground">{m.hectares} ha</p>
-                <FundingBar m={m} />
+                <PayBar m={m} />
               </Link>
             </li>
           ))}

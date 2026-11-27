@@ -11,6 +11,7 @@ export type Profile = {
   kyc_status: string;
   license_status: string;
   is_admin: boolean;
+  role: "creator" | "member" | null;
 };
 
 type Session = {

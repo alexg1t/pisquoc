@@ -6,7 +6,7 @@ import { formatUsd } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /** Línea de tiempo pública (FR-028). Lo técnico queda solo en el enlace de verificación. */
-export function Timeline({ events }: { events: MissionEvent[] }) {
+export function Timeline({ events, creatorId }: { events: MissionEvent[]; creatorId?: string }) {
   const paying = new Set(events.filter((e) => e.type === "approval" && ["pending", "sending"].includes(e.status)).map((e) => e.id));
   if (!events.length) return <p className="text-sm text-muted-foreground">Todavía no hay movimientos.</p>;
   return (
@@ -18,6 +18,7 @@ export function Timeline({ events }: { events: MissionEvent[] }) {
           p.source === "simulated" ? "pago simulado (demo)" : null,
           p.reason ? `motivo: ${String(p.reason)}` : null,
           e.actor_id == null && ["expiry", "auto_approval"].includes(e.type) ? "ejecutado por el sistema o por terceros" : null,
+          e.type === "refund" && p.auto ? "automática" : null,
         ].filter(Boolean);
         return (
           <li key={e.id} className="relative">
@@ -30,7 +31,9 @@ export function Timeline({ events }: { events: MissionEvent[] }) {
             />
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <p className="font-medium">
-                {paying.has(e.id) ? "Pago en proceso" : EVENT_LABEL[e.type] ?? e.type}
+                {paying.has(e.id)
+                  ? "Pago en proceso"
+                  : (e.type === "donation" && e.actor_id === creatorId ? EVENT_LABEL.base_payment : EVENT_LABEL[e.type]) ?? e.type}
                 {e.amount_usdc && <span className="ml-2 tabular-nums text-muted-foreground">{formatUsd(e.amount_usdc)}</span>}
               </p>
               <time className="text-xs text-muted-foreground" dateTime={e.created_at}>

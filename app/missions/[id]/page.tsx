@@ -4,14 +4,14 @@ import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AreaMap, OrthoCompareMap } from "@/components/map";
-import { Countdown, FundingBar, Money, StatusBadge, TypeBadge, useNow } from "@/components/missions/bits";
+import { Countdown, Money, PayBar, StatusBadge, TypeBadge, useNow } from "@/components/missions/bits";
 import { DonateDialog } from "@/components/missions/DonateDialog";
 import { Timeline } from "@/components/missions/Timeline";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/components/providers/session";
 import { q, usePublic } from "@/lib/missions/hooks";
 import { PART_LABEL } from "@/lib/missions/labels";
-import { activeDeadline, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
+import { activeDeadline, BONUS_OPEN, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
 
 export default function MissionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -27,7 +27,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   );
   const m = mission.data;
   const evs = useMemo(() => events.data ?? [], [events.data]);
-  const donations = evs.filter((e) => e.type === "donation" && e.status === "confirmed");
+  const bonuses = evs.filter((e) => e.type === "donation" && e.status === "confirmed" && e.actor_id !== mission.data?.creator_id);
   const ortho = [...(deliveries.data ?? [])].reverse().find((d) => d.part === "ortho" && d.ortho_bounds && d.review_status !== "rejected");
   const orthoFile = ortho?.delivery_files?.find((f) => f.kind === "ortho_image");
   const pendingReview = (deliveries.data ?? []).find((d) => d.review_status === "pending");
@@ -40,6 +40,8 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   const isPilot = s.profile?.id === m.pilot_id;
   const expired = deadline && Date.parse(deadline.at) <= now;
   const retained = BigInt(m.funded_usdc) - BigInt(m.paid_usdc) - BigInt(m.refunded_usdc);
+  const isMember = s.profile?.role === "member";
+  const canBonus = BONUS_OPEN.includes(m.status) && (!s.profile || (isMember && !isPilot));
 
   const reload = () => {
     void mission.reload();
@@ -125,19 +127,37 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
 
       <aside className="space-y-6">
         <section className="space-y-4 rounded-xl border border-border bg-card p-5">
-          <FundingBar m={m} donors={donations.length} />
+          <PayBar m={m} bonuses={bonuses.length} />
           {deadline && (
             <p className="text-sm">
               <Countdown at={deadline.at} label={deadline.label} />
             </p>
           )}
-          <DonateDialog m={m} onDone={reload} />
+          {m.status === "funding" &&
+            (isCreator ? (
+              <DonateDialog m={m} mode="base" onDone={reload} defaultOpen />
+            ) : (
+              <p className="rounded-lg bg-muted p-3 text-sm">Esperando que el creador pague el vuelo. Luego queda disponible para los pilotos.</p>
+            ))}
+          {canBonus && <DonateDialog m={m} mode="bonus" onDone={reload} />}
+          {m.status === "funding_failed" && (
+            <p className="rounded-lg bg-muted p-3 text-sm">
+              {BigInt(m.funded_usdc) === 0n
+                ? "El creador no pagó el vuelo a tiempo. No se movió dinero."
+                : "Nadie tomó la misión a tiempo. Al creador se le devuelve su pago de inmediato; cada donante puede pasar su bono a otra misión cercana o se le devuelve solo."}
+            </p>
+          )}
+          {m.status === "partial" && (
+            <p className="rounded-lg bg-muted p-3 text-sm">
+              El ortomosaico no llegó. El piloto cobró la primera parte; el resto vuelve al creador y a los donantes en proporción.
+            </p>
+          )}
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            <dt className="text-muted-foreground">Donado</dt>
+            <dt className="text-muted-foreground">Recibido</dt>
             <dd className="text-right"><Money v={m.funded_usdc} /></dd>
             <dt className="text-muted-foreground">Pagado al piloto</dt>
             <dd className="text-right"><Money v={m.paid_usdc} /></dd>
-            <dt className="text-muted-foreground">Reembolsado</dt>
+            <dt className="text-muted-foreground">Devuelto</dt>
             <dd className="text-right"><Money v={m.refunded_usdc} /></dd>
             <dt className="text-muted-foreground">En el depósito</dt>
             <dd className="text-right"><Money v={retained} /></dd>
@@ -163,13 +183,13 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
               Descargar KML del plan de vuelo
             </a>
           )}
-          {m.status === "available" && s.profile && !isCreator && (
+          {m.status === "available" && isMember && (
             <Button size="sm" disabled={busy} onClick={() => act(`/api/missions/${m.id}/take`, "Tomaste la misión: tu plazo empezó")}>
               Tomar misión
             </Button>
           )}
           {isPilot && ["in_flight", "processing_ortho"].includes(m.status) && (
-            <Link className={buttonVariants({ size: "sm" })} href="/pilot">
+            <Link className={buttonVariants({ size: "sm" })} href="/me">
               Subir entrega
             </Link>
           )}
@@ -192,7 +212,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
 
         <section className="space-y-3">
           <h2 className="font-display text-xl">Línea de tiempo</h2>
-          <Timeline events={evs} />
+          <Timeline events={evs} creatorId={m.creator_id} />
         </section>
       </aside>
     </div>

@@ -52,6 +52,7 @@ function NewMission() {
   }, [alertId]);
 
   const onArea = useCallback((p: GeoJSON.Polygon | null) => setArea(p), []);
+  const canCreate = !!s.profile && (s.profile.role === "creator" || s.profile.is_admin);
   let goalBase: bigint | null = null;
   try {
     goalBase = toBase(goal);
@@ -63,7 +64,7 @@ function NewMission() {
     e.preventDefault();
     if (!s.profile) return toast.error("Inicia sesión para crear una misión");
     if (!area) return toast.error("Dibuja el área en el mapa");
-    if (!goalBase || goalBase <= 0n) return toast.error("Indica una meta válida");
+    if (!goalBase || goalBase <= 0n) return toast.error("Indica cuánto le pagas al piloto");
     setBusy(true);
     try {
       const r = await s.authFetch<{ id: string }>("/api/missions", {
@@ -80,7 +81,7 @@ function NewMission() {
           ...(type === "mapping" ? { altitudeM: altitude, overlapFrontPct: front, overlapSidePct: side } : {}),
         },
       });
-      toast.success("Misión creada y registrada en el depósito en garantía");
+      toast.success("Misión creada. Ahora paga el vuelo para publicarla");
       router.push(`/missions/${r.id}`);
     } catch (err) {
       toast.error((err as Error).message);
@@ -126,9 +127,11 @@ function NewMission() {
           <Textarea id="desc" rows={4} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Viviendas expuestas, cauce, accesos…" />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="goal">Meta de fondos (USD)</Label>
+          <Label htmlFor="goal">Pago al piloto (USD)</Label>
           <Input id="goal" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value)} />
-          <p className="text-xs text-muted-foreground">{goalBase ? formatPen(goalBase) : "Monto inválido"}</p>
+          <p className="text-xs text-muted-foreground">
+            {goalBase ? formatPen(goalBase) : "Monto inválido"} · Pagas el vuelo completo al publicar. Las donaciones suman un bono para el piloto.
+          </p>
         </div>
 
         {type === "mapping" && (
@@ -157,8 +160,8 @@ function NewMission() {
           </label>
         )}
 
-        <Button type="submit" size="lg" disabled={busy || !s.profile}>
-          {busy ? "Creando…" : s.profile ? "Publicar misión" : "Inicia sesión para publicar"}
+        <Button type="submit" size="lg" disabled={busy || !canCreate}>
+          {busy ? "Creando…" : !s.profile ? "Inicia sesión para publicar" : canCreate ? "Crear y pagar" : "Solo las cuentas de creador publican misiones"}
         </Button>
       </div>
 

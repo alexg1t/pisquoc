@@ -1,6 +1,6 @@
 # PisquOC
 
-**Misiones de dron para la gestión del riesgo de desastres en Perú, financiadas por donantes y verificables onchain.**
+**Misiones de dron para la gestión del riesgo de desastres en Perú, pagadas por quien las crea, con bonos de donantes y verificables onchain.**
 
 *Pisqu* significa pájaro en quechua; *OC* viene de onchain. Una comunidad en riesgo, una ONG o cualquier persona publica
 una misión de vuelo: un reporte rápido después de un huaico o un mapeo preventivo antes de las lluvias. Los donantes la
@@ -80,6 +80,14 @@ OPERATOR_SECRET_KEY=... npx tsx scripts/smoke-devnet.mts                 # requi
 El operador necesita USDC de devnet (faucet de Circle, mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) para el
 fondo de demo.
 
+**Roles:** al entrar por primera vez cada usuario elige "Creo misiones" (crea, paga el vuelo y revisa) o "Vuelo y dono"
+(toma misiones y suma bonos). El creador paga el vuelo completo al publicar; las donaciones son un bono para el piloto.
+Si nadie toma la misión en 7 días, falla y todo se devuelve solo (al creador de inmediato, a cada donante tras 72 h si no
+reasignó). Ver `docs/superpowers/specs/2026-11-27-roles-y-financiamiento-design.md`.
+
+**Demo:** `DEMO_DURATIONS` son seis valores en segundos: `pago,vuelo,orto,revisión,toma,reclamo` (por defecto
+`300,120,180,120,600,120`). El pago simulado del creador y los bonos simulados salen del fondo de USDC del operador.
+
 **Supabase:** aplicar `supabase/migrations/*.sql` (`supabase db push` o el editor SQL). Los jobs de pg_cron no hacen
 nada hasta que Vault tenga `app_url` y `cron_secret`: cargarlos con `npx tsx scripts/set-cron-config.mts <url de la app>`
 (usa la service role y `CRON_SECRET` de `.env.local`).
@@ -95,8 +103,9 @@ nada hasta que Vault tenga `app_url` y `cron_secret`: cargarlos con `npx tsx scr
 ## Guion de la demo (≈ 5 min)
 
 1. Mapa con una alerta oficial: "Crear misión aquí" prellena la misión de mapeo.
-2. Entrar como **Admin demo**, "Cargar demo" y abrir una misión demo financiada (plazos de minutos).
-3. Entrar como **Diego (piloto)**, tomar la misión, descargar el KML y subir las imágenes crudas.
+2. Entrar como **Admin demo**, "Cargar demo" y abrir una misión demo: Rosa ya pagó el vuelo y Lucía sumó un bono
+   (plazos de minutos).
+3. Entrar como **Lucía** y sumar otro bono. Entrar como **Diego**, tomar la misión, descargar el KML y subir las crudas.
 4. Entrar como **Rosa (creadora)** y aprobar: el 50 % sale de la bóveda y aparece en el explorer.
 5. Diego sube el ortomosaico real y aparece el deslizador satélite vs. dron con las fechas. Rosa aprueba y se paga el
    otro 50 %.

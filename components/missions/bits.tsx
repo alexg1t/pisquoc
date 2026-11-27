@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "@/lib/missions/labels";
 import { formatPen, formatUsd } from "@/lib/money";
-import type { Mission } from "@/lib/missions/types";
+import { baseOf, bonusOf, type Mission } from "@/lib/missions/types";
 
 export function StatusBadge({ status }: { status: string }) {
   return (
@@ -53,22 +53,23 @@ export function Countdown({ at, label }: { at: string; label?: string }) {
   );
 }
 
-export function FundingBar({ m, donors }: { m: Mission; donors?: number }) {
-  const goal = BigInt(m.goal_usdc);
-  const funded = BigInt(m.funded_usdc);
-  const pct = goal > 0n ? Number((funded * 100n) / goal) : 0;
+/** Pago al piloto: base del creador + bonos de los miembros. */
+export function PayBar({ m, bonuses }: { m: Mission; bonuses?: number }) {
+  const total = BigInt(m.goal_usdc) + bonusOf(m);
+  const paid = baseOf(m) > 0n;
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-display text-2xl">{formatUsd(funded)}</span>
+        <span className="font-display text-2xl">{formatUsd(total)}</span>
         <span className="text-sm text-muted-foreground">
-          de {formatUsd(goal)} <span className="hidden sm:inline">({formatPen(goal)})</span>
+          {formatPen(total)} <span className="hidden sm:inline">para el piloto</span>
         </span>
       </div>
-      <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Fondos recaudados">
-        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, pct)}%` }} />
-      </div>
-      {donors !== undefined && <p className="text-xs text-muted-foreground">{donors} {donors === 1 ? "donación" : "donaciones"}</p>}
+      <p className="text-sm text-muted-foreground">
+        Pago base {formatUsd(m.goal_usdc)}
+        {!paid && " (pendiente)"} · Bono <span className="font-medium text-foreground">{formatUsd(bonusOf(m))}</span>
+        {bonuses !== undefined && bonuses > 0 && ` (${bonuses} ${bonuses === 1 ? "aporte" : "aportes"})`}
+      </p>
     </div>
   );
 }

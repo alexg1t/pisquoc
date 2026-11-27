@@ -10,7 +10,7 @@ export function SiteFooter() {
         <p>
           <span className="font-display text-base text-foreground">PisquOC</span>: <em>pisqu</em> es pájaro en quechua. Los
           fondos de cada misión viven en un depósito en garantía verificable: solo pueden ir al piloto asignado o volver a
-          quienes donaron.
+          quien los puso.
         </p>
         <div className="space-y-1 sm:text-right">
           <p>

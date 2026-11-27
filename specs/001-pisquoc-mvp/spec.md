@@ -8,6 +8,11 @@
 
 **Input**: User description: "PisquOC: plataforma web donde donantes financian misiones de dron para la Gestión del Riesgo de Desastres (GRD) en Perú, pilotos voluntarios/freelance las vuelan y entregan imágenes, y cada dólar es trazable hasta el vuelo que pagó. Fuente completa y aprobada: docs/superpowers/specs/2026-11-27-drones-grd-design.md. Nombre corto de la feature: pisquoc-mvp."
 
+> **Cambio 2026-11-27** (`docs/superpowers/specs/2026-11-27-roles-y-financiamiento-design.md`): hay dos tipos
+> de cuenta, **creador** y **miembro** (vuela y dona). El creador paga el vuelo completo al crear la misión y
+> las donaciones son un **bono para el piloto**. Si nadie toma la misión en 7 días, falla y todo se devuelve
+> solo. Los requisitos marcados "(cambio 2026-11-27)" mandan sobre las historias de abajo donde difieran.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Crear una misión y financiarla con trazabilidad (Priority: P1)
@@ -206,7 +211,9 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 **Cuentas y roles**
 
 - **FR-001**: Los usuarios MUST poder iniciar sesión sin crear ni gestionar una wallet cripto.
-- **FR-002**: Cualquier usuario con sesión MUST poder crear misiones y donar.
+- **FR-002** (cambio 2026-11-27): Cada usuario MUST elegir una vez su rol: "creador" (crea, paga y revisa
+  misiones) o "miembro" (vuela y dona). Solo los creadores (y el admin, para misiones demo) crean misiones;
+  solo los miembros toman misiones y donan. El rol solo lo cambia un admin.
 - **FR-003**: Solo los usuarios con identidad verificada MUST poder tomar misiones y recibir pagos.
 - **FR-004**: Los pilotos MUST poder subir una foto de su licencia para obtener el sello "licencia
   verificada", que asigna un revisor de la plataforma.
@@ -219,10 +226,10 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 - **FR-007**: El sistema MUST mostrar el área de cada misión en hectáreas.
 - **FR-008**: El sistema MUST generar un archivo KML descargable con el polígono de cada misión de
   mapeo.
-- **FR-009**: El creador MUST fijar una meta de fondos en USD al crear la misión. Se muestra también
-  su equivalente aproximado en soles.
+- **FR-009** (cambio 2026-11-27): El creador MUST fijar el pago al piloto (pago base) en USD y pagarlo
+  completo al crear la misión. Se muestra también su equivalente aproximado en soles.
 - **FR-010**: El creador MUST poder exigir "licencia verificada" para su misión.
-- **FR-011**: El sistema MUST aplicar la máquina de estados de la misión: financiando → disponible
+- **FR-011**: El sistema MUST aplicar la máquina de estados de la misión: esperando el pago → disponible
   → en vuelo → en revisión → pagada, más las ramas de mapeo (procesando ortomosaico → revisión de
   ortomosaico), rechazo, vencimiento y reembolso, tal como se describe en el diseño aprobado. Todas
   las transiciones las decide el sistema, nunca el navegador del usuario.
@@ -231,11 +238,13 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 
 - **FR-012**: Los donantes MUST poder donar con medios de pago locales de Perú (tarjeta o QR) sin
   manejar cripto ni pagar comisiones de red.
-- **FR-013**: Una misión MUST pasar a "disponible" solo cuando la meta está completa.
-- **FR-014**: El sistema MUST limitar cada donación a lo que falta para la meta, e informar al
-  donante del máximo antes de que pague.
-- **FR-015**: Al aprobarse una entrega, el sistema MUST pagar al piloto: el 100 % en reporte
-  rápido; el 50 % por las crudas y el 50 % por el ortomosaico en mapeo.
+- **FR-013** (cambio 2026-11-27): Una misión MUST pasar a "disponible" cuando el pago base del creador
+  entra al depósito, por el monto exacto y dentro de 1 h desde su creación.
+- **FR-014** (cambio 2026-11-27): Las donaciones MUST sumarse sin tope como bono para el piloto desde que
+  la misión está disponible hasta la aprobación final. El piloto asignado MUST NOT donar a su propia misión.
+- **FR-015**: Al aprobarse una entrega, el sistema MUST pagar al piloto todo lo retenido (base + bonos)
+  en reporte rápido; en mapeo, la mitad de lo recibido hasta entonces por las crudas y el resto (con los
+  bonos posteriores) por el ortomosaico.
 - **FR-016**: Los pilotos MUST poder retirar lo cobrado a una cuenta bancaria o billetera local en
   soles.
 - **FR-017**: Para cada misión, el sistema MUST mantener la igualdad donado = pagado + reembolsado
@@ -260,7 +269,9 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 
 - **FR-024**: El sistema MUST aplicar automáticamente estos plazos: 12 h desde que se toma la
   misión hasta la entrega; 48 h para el ortomosaico desde que se aprueban las crudas; 72 h para que
-  el creador revise (después se aprueba sola); 7 días para alcanzar la meta de fondos.
+  el creador revise (después se aprueba sola); 1 h para el pago base del creador; 7 días para que un
+  piloto tome la misión desde que queda disponible, que vuelven a correr cada vez que vuelve a disponible
+  (cambio 2026-11-27).
 - **FR-025**: El sistema MUST aplicar los plazos aunque ningún usuario esté conectado, a más
   tardar 5 minutos después del vencimiento.
 - **FR-026**: El sistema MUST mostrar una cuenta regresiva para cada plazo activo al piloto y al
@@ -294,7 +305,10 @@ misiones con su estado, y el perfil del piloto muestra estadísticas que coincid
 
 - **FR-037**: Los fondos de cada misión MUST quedar en un depósito en garantía verificable
   públicamente. Solo pueden salir hacia el piloto asignado (por las partes que correspondan) o de
-  vuelta a cada donante.
+  vuelta a cada aportante (el creador y los donantes).
+- **FR-040** (cambio 2026-11-27): Cuando una misión falla (nadie la tomó a tiempo, o el ortomosaico no
+  llegó), el sistema MUST devolver de inmediato su parte al creador, y a cada donante cuando terminan sus
+  72 h para pasar el aporte como bono a otra misión cercana. Ningún fondo queda sin salida automática.
 - **FR-038**: Cualquier persona MUST poder ejecutar las reglas de plazo vencido (vencimientos,
   auto-aprobación y reembolsos) sin depender de la plataforma.
 - **FR-039**: Las misiones que no son de demo MUST usar exactamente los plazos de FR-024. Las de

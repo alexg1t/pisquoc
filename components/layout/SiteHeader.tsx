@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 const DEMO_USERS = [
   { id: "demo:admin", label: "Admin demo" },
   { id: "demo:creadora", label: "Rosa · creadora" },
-  { id: "demo:piloto", label: "Diego · piloto" },
-  { id: "demo:donante", label: "Lucía · donante" },
+  { id: "demo:piloto", label: "Diego · vuela y dona" },
+  { id: "demo:donante", label: "Lucía · vuela y dona" },
 ];
 
 function Logo() {
@@ -34,11 +34,12 @@ export function SiteHeader() {
   const s = useSession();
   const path = usePathname();
   const [picking, setPicking] = useState(false);
+  // Creador: crea y revisa. Miembro: vuela y dona desde su panel. Sin sesión: los dos caminos.
+  const canCreate = !s.profile || s.profile.role === "creator" || s.profile.is_admin;
   const nav = [
     { href: "/", label: "Mapa" },
-    { href: "/missions/new", label: "Crear misión" },
-    { href: "/pilot", label: "Soy piloto" },
-    { href: "/me", label: "Mi cuenta" },
+    ...(canCreate ? [{ href: "/missions/new", label: "Crear misión" }] : []),
+    { href: "/me", label: s.profile ? "Mi panel" : "Pilotos y donantes" },
     ...(s.profile?.is_admin ? [{ href: "/admin", label: "Admin" }] : []),
   ];
   return (
