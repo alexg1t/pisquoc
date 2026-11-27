@@ -71,7 +71,7 @@ Las referencias `Mission.*`, `Donation.*` y `Config.*` son de `contracts/program
 - [x] T013 `lib.rs`: `approve` y `crank_auto_approve`, con una función `pay_pilot()` compartida. La constraint `pilot.key() == mission.pilot` (`WrongPilot`). La `pilot_token` es una ATA `init_if_needed`. Montos según la parte (Single, Raw, Ortho). En Raw, además, fija `Mission.ortho_deadline = now + ortho_secs`. La transferencia se firma con las seeds de `Mission`. `Mission.paid` se actualiza con checked math
 - [x] T014 `lib.rs`: `crank_expire`, permissionless, con las tres ramas y `NothingToExpire`
 - [x] T015 `lib.rs`: `refund` (permissionless; `donor.key() == donation.donor` (`WrongDonor`); `share` en u128; `Donation.settled`; `Mission.refunded`) y `reassign` (operador; vault → target_vault; `Donation` nueva con `source = Reassigned`; el destino puede pasar a `Available`)
-- [ ] T016 En WSL, dentro de `anchor/`:
+- [x] T016 En WSL, dentro de `anchor/`:
   1. `anchor build`, luego `anchor keys sync`, y `anchor build` otra vez.
   2. `anchor test`, con todo en verde.
   3. `anchor deploy --provider.cluster devnet` con la wallet admin.
@@ -244,7 +244,7 @@ no es el operador.
 - [x] T073 [US5] `lib/firecrawl/alerts.ts`: 2 o 3 fuentes vigentes (verificar las URLs de SENAMHI, COEN/INDECI y CENEPRED) y el esquema JSON de extracción
 - [x] T074 [US5] `app/api/cron/alerts/route.ts`: hace upsert de `alerts.source`, `alerts.timing`, `alerts.ubigeo`, `alerts.department`, `alerts.province`, `alerts.district`, `alerts.lat` y `alerts.lng` (con `lib/geo/ubigeo.ts`, o NULL), con el UNIQUE de `data-model.md`. Si una fuente falla, conserva las alertas anteriores
 - [x] T075 [US5] Capa de alertas en `app/page.tsx` (fuente, peligro, fecha del aviso y `alerts.fetched_at`; lista aparte para las que no tienen ubicación) y "Crear misión aquí" → `/missions/new?alertId=`, que prellena unas 50 ha y el tipo según `alerts.timing`, sin publicar hasta confirmar
-- [ ] T076 [US5] `supabase/seed/alerts.json`, un snapshot real de alertas para el respaldo
+- [x] T076 [US5] `supabase/seed/alerts.json`, un snapshot real de alertas para el respaldo
 
 **Checkpoint**: V9 pasa, también sin Firecrawl.
 
