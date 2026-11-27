@@ -30,7 +30,10 @@ const PROGRAM_ERRORS: Record<number, [number, string, string]> = {
 
 /** Código de error del programa dentro de un error de RPC/simulación, si lo hay. */
 export function programErrorCode(e: unknown): number | null {
-  const s = String((e as Error)?.message ?? "") + JSON.stringify((e as { context?: unknown })?.context ?? {});
+  // El contexto de los errores de @solana/kit trae BigInt: sin el replacer, JSON.stringify lanza y el evento
+  // del outbox queda en "sending" para siempre.
+  const ctx = (e as { context?: unknown })?.context ?? {};
+  const s = String((e as Error)?.message ?? "") + JSON.stringify(ctx, (_, v) => (typeof v === "bigint" ? v.toString() : v));
   const m = s.match(/"Custom"\s*:\s*(\d+)/) ?? s.match(/custom program error: 0x([0-9a-f]+)/i);
   if (!m) return null;
   return m[0].includes("0x") ? parseInt(m[1], 16) : Number(m[1]);

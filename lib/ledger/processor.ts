@@ -128,7 +128,9 @@ export async function processEvent(e: MissionEvent): Promise<MissionEvent["statu
     return "confirmed";
   } catch (err) {
     const pe = fromProgramError(err);
-    const permanent = pe != null || e.attempts + 1 >= MAX_ATTEMPTS;
+    // "Todavía no vence": el reloj de la cadena va unos segundos detrás del servidor. Se reintenta en el próximo tick.
+    const tooEarly = pe != null && ["NOTHING_TO_EXPIRE", "DEADLINE_NOT_REACHED"].includes(pe.code);
+    const permanent = (pe != null && !tooEarly) || e.attempts + 1 >= MAX_ATTEMPTS;
     await setStatus(e.id, {
       status: "failed",
       attempts: permanent ? MAX_ATTEMPTS : e.attempts + 1,
