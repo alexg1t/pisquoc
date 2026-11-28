@@ -56,6 +56,9 @@ export async function requireUser(req: Request): Promise<Profile> {
   let address = existing?.solana_address as string | undefined;
   if (!address || (hint && hint !== address)) {
     if (!hint || !addressInVerified(user.raw, hint)) {
+      // ponytail: diagnóstico del primer login real; la forma de /tokens/verify no está documentada. Quitar cuando funcione.
+      const raw = (user.raw ?? {}) as Record<string, unknown>;
+      console.warn("WALLET_NOT_LINKED", JSON.stringify({ hint, keys: Object.keys(raw), wallet: raw.wallet ?? raw.wallets ?? null }));
       throw new ApiError(403, "WALLET_NOT_LINKED", "No se pudo verificar tu wallet de Pollar");
     }
     address = hint;

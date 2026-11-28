@@ -151,7 +151,9 @@ function PollarBridgeProvider({ children }: { children: ReactNode }) {
     return client.onAuthStateChange(read);
   }, [client]);
 
-  const address = p.wallets.find((w) => w.chain === "SOLANA")?.address ?? null;
+  // `chain` es opcional en WalletInfo; sin él, una dirección base58 es la de Solana (la app solo usa SOLANA).
+  const solana = p.wallets.find((w) => w.chain === "SOLANA") ?? p.wallets.find((w) => !w.chain && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w.address));
+  const address = solana?.address ?? null;
   const bridge = useMemo<PollarBridge>(
     () => ({
       token,
