@@ -16,6 +16,8 @@ const display = Fraunces({ variable: "--font-display", subsets: ["latin"], axes:
 export async function generateMetadata(): Promise<Metadata> {
   const lang = await serverLang();
   return {
+    // URLs absolutas de la vista previa al compartir (opengraph-image, twitter-image).
+    metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://pisquoc.vercel.app"),
     title: translate(lang, "PisquOC · Misiones de dron para la gestión del riesgo de desastres"),
     description: translate(lang, "Vuelos de dron para comunidades en riesgo en Perú. Cada sol es verificable hasta el vuelo que pagó."),
   };

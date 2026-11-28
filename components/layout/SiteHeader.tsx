@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -19,12 +20,8 @@ function Logo() {
   const { t } = useT();
   return (
     <Link href="/" className="flex items-center gap-2" aria-label={t("PisquOC, inicio")}>
-      {/* pisqu = pájaro en quechua */}
-      <svg viewBox="0 0 32 32" className="size-8" aria-hidden>
-        <circle cx="16" cy="16" r="15" className="fill-primary" />
-        <path d="M6 18c4-1 7-5 10-5s6 4 10 5c-3 2-6 3-10 3s-7-1-10-3z" className="fill-accent" />
-        <circle cx="16" cy="12" r="2" className="fill-primary-foreground" />
-      </svg>
+      {/* pisqu = pájaro en quechua: un cóndor que también es dron (public/brand). */}
+      <Image src="/brand/logo-mark-512.png" alt="" width={32} height={32} className="size-8" priority />
       <span className="font-display text-xl tracking-tight">
         Pisqu<span className="text-primary">OC</span>
       </span>
