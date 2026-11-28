@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/components/providers/session";
 import { hectares, squareAround } from "@/lib/geo/area";
 import { formatPen, toBase } from "@/lib/money";
-import { q } from "@/lib/missions/hooks";
+import { q, usePublic } from "@/lib/missions/hooks";
 import type { Alert } from "@/lib/missions/types";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +33,16 @@ function NewMission() {
   const [alert, setAlert] = useState<Alert | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Prellena desde una alerta: al llegar con ?alertId= o con "Usar esta alerta" en el mapa.
+  const applyAlert = useCallback((a: Alert) => {
+    setAlert(a);
+    setType(a.timing === "forecast" ? "mapping" : "quick_report");
+    setTitle(`${a.timing === "forecast" ? "Mapeo preventivo" : "Reporte rápido"}: ${a.hazard} en ${a.province ?? a.department ?? "zona"}`);
+    setDescription(`Creada desde una alerta oficial de ${a.source.toUpperCase()}: ${a.url}`);
+    if (a.lat != null && a.lng != null) setArea(squareAround(a.lat, a.lng, 50));
+  }, []);
+  const alerts = usePublic<Alert[]>(() => q().from("alerts").select("*").order("fetched_at", { ascending: false }).limit(100), []);
+
   useEffect(() => {
     if (!alertId) return;
     void q()
@@ -40,16 +50,8 @@ function NewMission() {
       .select("*")
       .eq("id", alertId)
       .single()
-      .then(({ data }) => {
-        if (!data) return;
-        const a = data as Alert;
-        setAlert(a);
-        setType(a.timing === "forecast" ? "mapping" : "quick_report");
-        setTitle(`${a.timing === "forecast" ? "Mapeo preventivo" : "Reporte rápido"}: ${a.hazard} en ${a.province ?? a.department ?? "zona"}`);
-        setDescription(`Creada desde una alerta oficial de ${a.source.toUpperCase()}: ${a.url}`);
-        if (a.lat != null && a.lng != null) setArea(squareAround(a.lat, a.lng, 50));
-      });
-  }, [alertId]);
+      .then(({ data }) => data && applyAlert(data as Alert));
+  }, [alertId, applyAlert]);
 
   const onArea = useCallback((p: GeoJSON.Polygon | null) => setArea(p), []);
   const canCreate = !!s.profile && (s.profile.role === "creator" || s.profile.is_admin);
@@ -168,10 +170,14 @@ function NewMission() {
       <div className="space-y-2">
         <p className="text-sm font-medium">Área de la misión</p>
         <div className="overflow-hidden rounded-xl border border-border">
-          <DrawAreaMap value={area} onChange={onArea} />
+          <DrawAreaMap value={area} onChange={onArea} alerts={alerts.data ?? []} onAlert={applyAlert} />
         </div>
         <p className="text-sm text-muted-foreground">
           {area ? `${hectares(area)} ha` : "Usa la herramienta de polígono (arriba a la izquierda) para dibujar el área."}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Los círculos naranjas son alertas oficiales (ubicación aproximada: centro de la provincia). Toca una y elige «Usar
+          esta alerta» para prellenar la misión.
         </p>
       </div>
     </form>

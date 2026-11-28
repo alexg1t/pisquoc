@@ -19,6 +19,8 @@ import type { Alert, Mission } from "@/lib/missions/types";
 import { STATUS_LABEL } from "@/lib/missions/labels";
 
 const PERU_CENTER: [number, number] = [-9.19, -75.02];
+// Todos los mapas se quedan en Perú: no se sale del país ni se aleja el zoom más allá.
+const PERU = { maxBounds: [[-18.6, -81.6], [0.2, -68.4]] as L.LatLngBoundsExpression, maxBoundsViscosity: 1, minZoom: 5 };
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const OSM = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 
@@ -60,6 +62,54 @@ function Base({ satellite = false }: { satellite?: boolean }) {
   );
 }
 
+/**
+ * Alertas oficiales (posición aproximada: centro de la provincia o del departamento).
+ * Mientras se dibuja un área no reciben clics, así el clic llega a la herramienta de dibujo.
+ */
+function AlertMarkers({ alerts, onAlert, actionLabel }: { alerts: Alert[]; onAlert?: (a: Alert) => void; actionLabel: string }) {
+  const map = useMap();
+  const [drawing, setDrawing] = useState(false);
+  useEffect(() => {
+    const on = () => setDrawing(true);
+    const off = () => setDrawing(false);
+    map.on("pm:drawstart", on);
+    map.on("pm:drawend", off);
+    return () => {
+      map.off("pm:drawstart", on);
+      map.off("pm:drawend", off);
+    };
+  }, [map]);
+  return (
+    <>
+      {alerts
+        .filter((a) => a.lat != null && a.lng != null)
+        .map((a) => (
+          // `interactive` solo se lee al crear la capa: la key la recrea al entrar y salir del dibujo.
+          <CircleMarker
+            key={`${a.id}:${drawing}`}
+            center={[a.lat!, a.lng!]}
+            radius={14}
+            interactive={!drawing}
+            pathOptions={{ color: "#b45309", weight: 2, dashArray: "4 3", fillColor: "#f59e0b", fillOpacity: 0.25 }}
+          >
+            <Popup>
+              <strong>{a.hazard}</strong>
+              <br />
+              {a.source.toUpperCase()} · {a.department}
+              {a.province ? `, ${a.province}` : ""}
+              <br />
+              {onAlert && (
+                <button type="button" className="mt-1 underline" onClick={() => onAlert(a)}>
+                  {actionLabel}
+                </button>
+              )}
+            </Popup>
+          </CircleMarker>
+        ))}
+    </>
+  );
+}
+
 /** Mapa público de misiones y alertas (FR-031). */
 export function MissionsMap({
   missions,
@@ -73,7 +123,7 @@ export function MissionsMap({
   height?: number;
 }) {
   return (
-    <MapContainer center={PERU_CENTER} zoom={5} style={{ height }} scrollWheelZoom>
+    <MapContainer center={PERU_CENTER} zoom={5} style={{ height }} scrollWheelZoom {...PERU}>
       <Base />
       {missions.map((m) => (
         <CircleMarker key={m.id} center={centroid(m.area)} radius={9} pathOptions={{ color: "#fff", weight: 2, fillColor: STATUS_COLOR[m.status] ?? "#555", fillOpacity: 0.95 }}>
@@ -86,24 +136,7 @@ export function MissionsMap({
           </Popup>
         </CircleMarker>
       ))}
-      {alerts
-        .filter((a) => a.lat != null && a.lng != null)
-        .map((a) => (
-          <CircleMarker key={a.id} center={[a.lat!, a.lng!]} radius={14} pathOptions={{ color: "#b45309", weight: 2, dashArray: "4 3", fillColor: "#f59e0b", fillOpacity: 0.25 }}>
-            <Popup>
-              <strong>{a.hazard}</strong>
-              <br />
-              {a.source.toUpperCase()} · {a.department}
-              {a.province ? `, ${a.province}` : ""}
-              <br />
-              {onAlert && (
-                <button type="button" className="mt-1 underline" onClick={() => onAlert(a)}>
-                  Crear misión aquí
-                </button>
-              )}
-            </Popup>
-          </CircleMarker>
-        ))}
+      <AlertMarkers alerts={alerts} onAlert={onAlert} actionLabel="Crear misión aquí" />
     </MapContainer>
   );
 }
@@ -111,11 +144,14 @@ export function MissionsMap({
 function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onChange: (p: GeoJSON.Polygon | null) => void }) {
   const map = useMap();
   const layerRef = useRef<L.Layer | null>(null);
+  // Último polígono que salió de este mapa: si `value` es otro, vino de fuera (una alerta) y reemplaza al dibujado.
+  const emittedRef = useRef<GeoJSON.Polygon | null>(null);
   useEffect(() => {
     map.pm.addControls({ position: "topleft", drawPolygon: true, editMode: true, removalMode: true, drawMarker: false, drawCircleMarker: false, drawPolyline: false, drawRectangle: true, drawCircle: false, drawText: false, cutPolygon: false, rotateMode: false, dragMode: true });
     map.pm.setLang("es");
     const emit = (layer: L.Layer) => {
       const gj = (layer as L.Polygon).toGeoJSON() as GeoJSON.Feature<GeoJSON.Polygon>;
+      emittedRef.current = gj.geometry;
       onChange(gj.geometry);
     };
     const onCreate = (e: { layer: L.Layer }) => {
@@ -126,6 +162,7 @@ function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onCha
     };
     const onRemove = () => {
       layerRef.current = null;
+      emittedRef.current = null;
       onChange(null);
     };
     map.on("pm:create", onCreate as never);
@@ -137,22 +174,38 @@ function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onCha
     };
   }, [map, onChange]);
 
-  // Polígono inicial (por ejemplo, prellenado desde una alerta)
+  // Polígono que llega de fuera (prellenado desde una alerta): reemplaza al dibujado.
   useEffect(() => {
-    if (!value || layerRef.current) return;
+    if (!value || value === emittedRef.current) return;
+    if (layerRef.current) map.removeLayer(layerRef.current);
     const layer = L.geoJSON(value).getLayers()[0] as L.Polygon;
     layer.addTo(map);
     layerRef.current = layer;
-    layer.on("pm:edit", () => onChange((layer.toGeoJSON() as GeoJSON.Feature<GeoJSON.Polygon>).geometry));
+    emittedRef.current = value;
+    layer.on("pm:edit", () => {
+      emittedRef.current = (layer.toGeoJSON() as GeoJSON.Feature<GeoJSON.Polygon>).geometry;
+      onChange(emittedRef.current);
+    });
     map.fitBounds(layer.getBounds(), { padding: [24, 24] });
   }, [value, map, onChange]);
   return null;
 }
 
-export function DrawAreaMap({ value, onChange }: { value: GeoJSON.Polygon | null; onChange: (p: GeoJSON.Polygon | null) => void }) {
+export function DrawAreaMap({
+  value,
+  onChange,
+  alerts = [],
+  onAlert,
+}: {
+  value: GeoJSON.Polygon | null;
+  onChange: (p: GeoJSON.Polygon | null) => void;
+  alerts?: Alert[];
+  onAlert?: (a: Alert) => void;
+}) {
   return (
-    <MapContainer center={PERU_CENTER} zoom={6} style={{ height: 420 }}>
+    <MapContainer center={PERU_CENTER} zoom={6} style={{ height: 420 }} {...PERU}>
       <Base satellite />
+      <AlertMarkers alerts={alerts} onAlert={onAlert} actionLabel="Usar esta alerta" />
       <DrawControl value={value} onChange={onChange} />
     </MapContainer>
   );
@@ -218,7 +271,7 @@ export function OrthoCompareMap({
   return (
     <div className="space-y-2">
       <div className="relative overflow-hidden rounded-xl">
-        <MapContainer center={centroid(area)} zoom={16} style={{ height: 460 }}>
+        <MapContainer center={centroid(area)} zoom={16} style={{ height: 460 }} {...PERU}>
           <TileLayer url={wayback?.url ?? ESRI} attribution="Imagery &copy; Esri" maxZoom={20} />
           <GeoJSONLayer data={area} style={{ color: "#f59e0b", weight: 2, fillOpacity: 0 }} />
           <OrthoPane />
@@ -245,7 +298,7 @@ export function OrthoCompareMap({
 
 export function AreaMap({ area, height = 300 }: { area: GeoJSON.Polygon; height?: number }) {
   return (
-    <MapContainer center={centroid(area)} zoom={14} style={{ height }} scrollWheelZoom={false}>
+    <MapContainer center={centroid(area)} zoom={14} style={{ height }} scrollWheelZoom={false} {...PERU}>
       <Base satellite />
       <GeoJSONLayer data={area} style={{ color: "#f59e0b", weight: 2, fillOpacity: 0.15 }} />
       <FitTo polygon={area} />
