@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { generateKeyPairSigner } from "@solana/kit";
 import { ApiError, json, route } from "@/lib/api/http";
-import { requireAdmin } from "@/lib/auth";
-import { demoDurations, isDemo } from "@/lib/env";
+import { demoLoginEnabled, requireAdmin } from "@/lib/auth";
+import { demoDurations } from "@/lib/env";
 import { db } from "@/lib/supabase/server";
 import { hectares, squareAround } from "@/lib/geo/area";
 import { locate } from "@/lib/geo/ubigeo";
@@ -26,7 +26,8 @@ const DEMO_USERS = [
 /** Set de demo (FR-035, constitución VIII). Solo con DEMO_MODE=true. */
 export const POST = route(async (req: Request) => {
   await requireAdmin(req);
-  if (!isDemo()) throw new ApiError(403, "DISABLED", "Solo en modo demo");
+  // Crea usuarios demo:* y pagos simulados: solo con el login de demo activo.
+  if (!demoLoginEnabled()) throw new ApiError(403, "DISABLED", "Solo en modo demo");
 
   // Perfiles demo con wallets propias (nunca firman: firma el operador).
   const profiles: Record<string, { id: string; solana_address: string }> = {};

@@ -50,6 +50,7 @@ export default function AdminPage() {
   return (
     <div className="space-y-8">
       <h1 className="font-display text-3xl">Administración</h1>
+      {s.demoAvailable && (
       <section className="space-y-3 rounded-xl border border-border bg-card p-5">
         <h2 className="font-medium">Demo</h2>
         <p className="text-sm text-muted-foreground">
@@ -59,6 +60,7 @@ export default function AdminPage() {
           {busy ? "Cargando…" : "Cargar demo"}
         </Button>
       </section>
+      )}
       <section className="space-y-3">
         <h2 className="font-display text-2xl">Verificaciones pendientes</h2>
         {pending.length === 0 && <p className="text-sm text-muted-foreground">No hay pendientes.</p>}

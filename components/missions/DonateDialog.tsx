@@ -66,7 +66,7 @@ export function DonateDialog({ m, onDone, mode, defaultOpen = false }: { m: Miss
           </DialogDescription>
         </DialogHeader>
         {!s.profile ? (
-          <p className="text-sm">Inicia sesión (o entra a la demo) para pagar.</p>
+          <p className="text-sm">Inicia sesión{s.demoAvailable && " (o entra a la demo)"} para pagar.</p>
         ) : (
           <div className="space-y-4">
             {!base && (
@@ -81,18 +81,25 @@ export function DonateDialog({ m, onDone, mode, defaultOpen = false }: { m: Miss
                   {busy === "pollar" ? "Procesando…" : "Pagar con mi cuenta"}
                 </Button>
               )}
-              <Button variant="outline" disabled={!!busy} onClick={() => pay("fiat_simulado", "yape")}>
-                {busy === "yape" ? "Procesando…" : "Pagar con Yape / Plin"}
-                <span className="ml-1 rounded bg-muted px-1.5 text-[10px] uppercase">simulación</span>
-              </Button>
-              <Button variant="outline" disabled={!!busy} onClick={() => pay("fiat_simulado", "card")}>
-                {busy === "card" ? "Procesando…" : "Pagar con tarjeta"}
-                <span className="ml-1 rounded bg-muted px-1.5 text-[10px] uppercase">simulación</span>
-              </Button>
+              {s.fiatSimulated && (
+                <>
+                  <Button variant="outline" disabled={!!busy} onClick={() => pay("fiat_simulado", "yape")}>
+                    {busy === "yape" ? "Procesando…" : "Pagar con Yape / Plin"}
+                    <span className="ml-1 rounded bg-muted px-1.5 text-[10px] uppercase">simulación</span>
+                  </Button>
+                  <Button variant="outline" disabled={!!busy} onClick={() => pay("fiat_simulado", "card")}>
+                    {busy === "card" ? "Procesando…" : "Pagar con tarjeta"}
+                    <span className="ml-1 rounded bg-muted px-1.5 text-[10px] uppercase">simulación</span>
+                  </Button>
+                </>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
-              Yape, Plin y tarjeta están simulados: el proveedor de pagos aún no opera en Perú. El depósito en el programa sí es
-              real (red de pruebas).
+              {s.fiatSimulated
+                ? "Yape, Plin y tarjeta están simulados: el proveedor de pagos aún no opera en Perú. El depósito en el programa sí es real (red de pruebas)."
+                : <>Red de pruebas (devnet): pagas con USDC de prueba de tu wallet. Consíguelo gratis en{" "}
+                    <a className="underline underline-offset-2" href="https://faucet.circle.com" target="_blank" rel="noreferrer">faucet.circle.com</a>{" "}
+                    (red Solana Devnet).</>}
             </p>
           </div>
         )}

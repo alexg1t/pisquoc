@@ -20,6 +20,8 @@ type Session = {
   mode: "pollar" | "demo" | null;
   pollarAvailable: boolean;
   demoAvailable: boolean;
+  /** Yape/Plin, tarjeta y retiro a soles simulados (solo demo). */
+  fiatSimulated: boolean;
   /** fetch con la identidad del usuario (Pollar o demo). Lanza Error con el mensaje del servidor. */
   authFetch: <T = unknown>(url: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
   loginPollar: () => void;
@@ -49,6 +51,7 @@ const subscribeDemo = (cb: () => void) => {
 const readDemo = () => localStorage.getItem(DEMO_KEY);
 const PUBLISHABLE = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
 const DEMO = process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
+const FIAT_SIM = process.env.NEXT_PUBLIC_DEMO_FIAT_SIMULATED === "true";
 
 type PollarBridge = {
   token: string | null;
@@ -117,6 +120,7 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       mode,
       pollarAvailable: !!pollar,
       demoAvailable: DEMO,
+      fiatSimulated: FIAT_SIM,
       authFetch,
       loginPollar: () => pollar?.open(),
       loginDemo: (u) => setDemoUser(u),

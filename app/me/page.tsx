@@ -202,6 +202,7 @@ function Verification({ call }: { call: Call }) {
 }
 
 function Payouts({ piloting, call }: { piloting: Mission[]; call: Call }) {
+  const { fiatSimulated } = useSession();
   const paid = piloting.filter((m) => BigInt(m.paid_usdc) > 0n);
   if (!paid.length) return null;
   return (
@@ -213,7 +214,8 @@ function Payouts({ piloting, call }: { piloting: Mission[]; call: Call }) {
             <Money v={m.paid_usdc} /> por {m.title}
           </span>
           <span className="flex gap-2">
-            {(["yape", "bcp"] as const).map((dest) => (
+            {!fiatSimulated && <span className="text-muted-foreground">En tu wallet de Pollar</span>}
+            {fiatSimulated && (["yape", "bcp"] as const).map((dest) => (
               <Button key={dest} size="sm" variant="outline" onClick={() => call("/api/withdrawals", { amountUsdc: m.paid_usdc, destination: dest, missionId: m.id }, "Retiro registrado (simulado)")}>
                 Retirar a {dest === "yape" ? "Yape" : "BCP"} <span className="ml-1 text-[10px] uppercase">simulado</span>
               </Button>

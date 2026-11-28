@@ -47,8 +47,8 @@ Las wallets gestionadas de Pollar no firman instrucciones de programas propios. 
 
 | Pieza | Estado | Motivo |
 |---|---|---|
-| Yape / Plin / tarjeta | Simulado (`Donation.source = Simulated` onchain) | Pollar no tiene rampas PEN todavía |
-| Retiro a soles (Yape/BCP) | Simulado (evento offchain) | Pollar no tiene corredor PEN |
+| Yape / Plin / tarjeta | Simulado (`Donation.source = Simulated` onchain), solo con `DEMO_FIAT_SIMULATED` | Pollar no tiene rampas PEN todavía |
+| Retiro a soles (Yape/BCP) | Simulado (evento offchain), solo con `DEMO_FIAT_SIMULATED` | Pollar no tiene corredor PEN |
 | KYC | Pollar `<KycModal>` si hay proveedor para PE; si no, aprobación simulada por un admin | Cobertura de Perú no confirmada |
 | Login de demo | Usuarios demo sin Pollar (solo con `DEMO_MODE` + `DEMO_LOGIN`) | Respaldo si Pollar falla en vivo |
 
@@ -100,7 +100,20 @@ nada hasta que Vault tenga `app_url` y `cron_secret`: cargarlos con `npx tsx scr
 3. `npx tsx scripts/set-cron-config.mts https://<url de producción>`. `CRON_SECRET` debe ser el mismo en Vercel. pg_cron
    llama cada minuto a `/api/cron/tick` y cada hora a `/api/cron/alerts`.
 
+## Pruebas con cuentas reales (producción actual)
+
+En Vercel `DEMO_LOGIN`, `NEXT_PUBLIC_DEMO_LOGIN` y `DEMO_FIAT_SIMULATED` están en `false`: no hay usuarios demo ni pagos
+simulados. Cada tester entra con "Iniciar sesión" (email o Google). Pollar usa una clave `pub_test`, así que la wallet
+es real pero en devnet.
+
+1. Cargar USDC de prueba en la wallet: [faucet.circle.com](https://faucet.circle.com), red Solana Devnet.
+2. El admin es quien esté en `ADMIN_POLLAR_IDS` (el `pollar_user_id` de `profiles`). Aprueba KYC y licencias.
+3. Se necesitan al menos tres cuentas: una creadora, una que vuela y una que suma el bono.
+
 ## Guion de la demo (≈ 5 min)
+
+Requiere `DEMO_LOGIN=true` y `DEMO_FIAT_SIMULATED=true`.
+
 
 1. Mapa con una alerta oficial: "Crear misión aquí" prellena la misión de mapeo.
 2. Entrar como **Admin demo**, "Cargar demo" y abrir una misión demo: Rosa ya pagó el vuelo y Lucía sumó un bono

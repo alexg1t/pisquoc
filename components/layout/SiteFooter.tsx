@@ -27,7 +27,12 @@ export function SiteFooter() {
               </a>
             </p>
           )}
-          <p>Red de pruebas (devnet). Los pagos con Yape/Plin y tarjeta son simulados en esta demo.</p>
+          <p>
+            Red de pruebas (devnet).{" "}
+            {process.env.NEXT_PUBLIC_DEMO_FIAT_SIMULATED === "true"
+              ? "Los pagos con Yape/Plin y tarjeta son simulados en esta demo."
+              : "Cuentas reales de prueba: los pagos usan USDC de devnet, sin valor."}
+          </p>
         </div>
       </div>
     </footer>
