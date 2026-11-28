@@ -3,6 +3,7 @@ import type { Polygon } from "geojson";
 
 // bbox aproximado de Perú (lng/lat)
 const PERU = { west: -81.5, east: -68.5, south: -18.5, north: 0.2 };
+export const inPeru = (lng: number, lat: number) => lng >= PERU.west && lng <= PERU.east && lat >= PERU.south && lat <= PERU.north;
 
 export function validatePolygon(p: unknown): Polygon {
   const poly = p as Polygon;
@@ -14,7 +15,7 @@ export function validatePolygon(p: unknown): Polygon {
   const [f, l] = [ring[0], ring[ring.length - 1]];
   if (f[0] !== l[0] || f[1] !== l[1]) throw new Error("El polígono debe estar cerrado");
   for (const [lng, lat] of ring) {
-    if (lng < PERU.west || lng > PERU.east || lat < PERU.south || lat > PERU.north) {
+    if (!inPeru(lng, lat)) {
       throw new Error("El área debe estar dentro de Perú");
     }
   }

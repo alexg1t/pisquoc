@@ -11,11 +11,12 @@ import {
   ImageOverlay,
   LayersControl,
   MapContainer,
+  Marker,
   Popup,
   TileLayer,
   useMap,
 } from "react-leaflet";
-import type { Alert, Mission } from "@/lib/missions/types";
+import { directionsUrl, type Alert, type Mission, type TakeoffPoint } from "@/lib/missions/types";
 import { STATUS_LABEL } from "@/lib/missions/labels";
 import { useT } from "@/lib/i18n";
 import type { Key } from "@/lib/i18n/en";
@@ -43,12 +44,60 @@ export function centroid(p: GeoJSON.Polygon): [number, number] {
   return [r.reduce((s, c) => s + c[1], 0) / r.length, r.reduce((s, c) => s + c[0], 0) / r.length];
 }
 
-function FitTo({ polygon }: { polygon?: GeoJSON.Polygon }) {
+function FitTo({ polygon, points }: { polygon?: GeoJSON.Polygon; points?: TakeoffPoint[] }) {
   const map = useMap();
+  // Por contenido, no por referencia: la página recarga la misión cada pocos segundos y no debe reencuadrar el mapa.
+  const key = JSON.stringify([polygon, points?.map((p) => [p.lat, p.lng])]);
   useEffect(() => {
-    if (polygon) map.fitBounds(L.geoJSON(polygon).getBounds(), { padding: [24, 24] });
-  }, [map, polygon]);
+    const [poly, pts] = JSON.parse(key) as [GeoJSON.Polygon | undefined, [number, number][] | undefined];
+    if (!poly) return;
+    const b = L.geoJSON(poly).getBounds();
+    for (const p of pts ?? []) b.extend(p);
+    map.fitBounds(b, { padding: [24, 24] });
+  }, [map, key]);
   return null;
+}
+
+const takeoffIcon = (n: number) =>
+  L.divIcon({
+    className: "",
+    html: `<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0f766e;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font:600 12px/1 sans-serif">${n}</span></div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 26],
+    popupAnchor: [0, -24],
+  });
+
+/** Puntos de despegue sugeridos por el creador. Editables (arrastrables) solo al crear la misión. */
+function TakeoffMarkers({ points, onMove }: { points: TakeoffPoint[]; onMove?: (i: number, p: { lat: number; lng: number }) => void }) {
+  const { t } = useT();
+  return (
+    <>
+      {points.map((p, i) => (
+        <Marker
+          key={i}
+          position={[p.lat, p.lng]}
+          icon={takeoffIcon(i + 1)}
+          draggable={!!onMove}
+          pmIgnore // la herramienta de dibujo no los toca: se quitan desde la lista
+          eventHandlers={onMove ? { dragend: (e) => onMove(i, (e.target as L.Marker).getLatLng()) } : undefined}
+        >
+          <Popup>
+            <strong>{t("Despegue sugerido {n}", { n: i + 1 })}</strong>
+            {p.note && (
+              <>
+                <br />
+                {p.note}
+              </>
+            )}
+            <br />
+            <a href={directionsUrl(p)} target="_blank" rel="noreferrer">
+              {t("Cómo llegar")}
+            </a>
+          </Popup>
+        </Marker>
+      ))}
+    </>
+  );
 }
 
 function Base({ satellite = false }: { satellite?: boolean }) {
@@ -146,21 +195,37 @@ export function MissionsMap({
   );
 }
 
-function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onChange: (p: GeoJSON.Polygon | null) => void }) {
+function DrawControl({
+  value,
+  onChange,
+  onMarker,
+}: {
+  value: GeoJSON.Polygon | null;
+  onChange: (p: GeoJSON.Polygon | null) => void;
+  /** Con esto la barra suma la herramienta de marcador: cada marcador es un punto de despegue sugerido. */
+  onMarker?: (p: { lat: number; lng: number }) => void;
+}) {
   const map = useMap();
   const { lang } = useT();
   const layerRef = useRef<L.Layer | null>(null);
   // Último polígono que salió de este mapa: si `value` es otro, vino de fuera (una alerta) y reemplaza al dibujado.
   const emittedRef = useRef<GeoJSON.Polygon | null>(null);
   useEffect(() => {
-    map.pm.addControls({ position: "topleft", drawPolygon: true, editMode: true, removalMode: true, drawMarker: false, drawCircleMarker: false, drawPolyline: false, drawRectangle: true, drawCircle: false, drawText: false, cutPolygon: false, rotateMode: false, dragMode: true });
+    map.pm.addControls({ position: "topleft", drawPolygon: true, editMode: true, removalMode: true, drawMarker: !!onMarker, drawCircleMarker: false, drawPolyline: false, drawRectangle: true, drawCircle: false, drawText: false, cutPolygon: false, rotateMode: false, dragMode: true });
     map.pm.setLang(lang);
     const emit = (layer: L.Layer) => {
       const gj = (layer as L.Polygon).toGeoJSON() as GeoJSON.Feature<GeoJSON.Polygon>;
       emittedRef.current = gj.geometry;
       onChange(gj.geometry);
     };
-    const onCreate = (e: { layer: L.Layer }) => {
+    const onCreate = (e: { layer: L.Layer; shape?: string }) => {
+      if (e.shape === "Marker") {
+        // El marcador lo dibuja React (TakeoffMarkers) a partir del estado; el de geoman se descarta.
+        map.removeLayer(e.layer);
+        const { lat, lng } = (e.layer as L.Marker).getLatLng();
+        onMarker?.({ lat, lng });
+        return;
+      }
       if (layerRef.current) map.removeLayer(layerRef.current);
       layerRef.current = e.layer;
       e.layer.on("pm:edit", () => emit(e.layer));
@@ -178,7 +243,7 @@ function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onCha
       map.off("pm:remove", onRemove);
       map.pm.removeControls();
     };
-  }, [map, onChange, lang]);
+  }, [map, onChange, onMarker, lang]);
 
   // Polígono que llega de fuera (prellenado desde una alerta): reemplaza al dibujado.
   useEffect(() => {
@@ -202,17 +267,24 @@ export function DrawAreaMap({
   onChange,
   alerts = [],
   onAlert,
+  takeoff = [],
+  onAddTakeoff,
+  onMoveTakeoff,
 }: {
   value: GeoJSON.Polygon | null;
   onChange: (p: GeoJSON.Polygon | null) => void;
   alerts?: Alert[];
   onAlert?: (a: Alert) => void;
+  takeoff?: TakeoffPoint[];
+  onAddTakeoff?: (p: { lat: number; lng: number }) => void;
+  onMoveTakeoff?: (i: number, p: { lat: number; lng: number }) => void;
 }) {
   return (
     <MapContainer center={PERU_CENTER} zoom={6} style={{ height: 420 }} {...PERU}>
       <Base satellite />
       <AlertMarkers alerts={alerts} onAlert={onAlert} actionLabel="Usar esta alerta" />
-      <DrawControl value={value} onChange={onChange} />
+      <TakeoffMarkers points={takeoff} onMove={onMoveTakeoff} />
+      <DrawControl value={value} onChange={onChange} onMarker={onAddTakeoff} />
     </MapContainer>
   );
 }
@@ -303,12 +375,13 @@ export function OrthoCompareMap({
   );
 }
 
-export function AreaMap({ area, height = 300 }: { area: GeoJSON.Polygon; height?: number }) {
+export function AreaMap({ area, takeoff = [], height = 300 }: { area: GeoJSON.Polygon; takeoff?: TakeoffPoint[]; height?: number }) {
   return (
     <MapContainer center={centroid(area)} zoom={14} style={{ height }} scrollWheelZoom={false} {...PERU}>
       <Base satellite />
       <GeoJSONLayer data={area} style={{ color: "#f59e0b", weight: 2, fillOpacity: 0.15 }} />
-      <FitTo polygon={area} />
+      <TakeoffMarkers points={takeoff} />
+      <FitTo polygon={area} points={takeoff} />
     </MapContainer>
   );
 }

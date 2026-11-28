@@ -1,5 +1,8 @@
 import type { Key } from "@/lib/i18n/en";
 // Tipos de lectura pública (cliente). Montos en string de unidades base.
+export type TakeoffPoint = { lat: number; lng: number; note?: string };
+export const MAX_TAKEOFF_POINTS = 3;
+export const directionsUrl = (p: TakeoffPoint) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
 export type Mission = {
   id: string;
   onchain_address: string;
@@ -18,6 +21,8 @@ export type Mission = {
   /** null = cualquier dron. Ids de lib/drones.ts. */
   allowed_drones: string[] | null;
   pilot_drone: string | null;
+  /** Sugerencias del creador; el piloto decide desde dónde despega. */
+  takeoff_points: TakeoffPoint[];
   demo: boolean;
   alert_id: string | null;
   status: string;

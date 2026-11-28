@@ -14,7 +14,7 @@ import { formatPen, toBase } from "@/lib/money";
 import { q, usePublic } from "@/lib/missions/hooks";
 import { DRONES, gsdCm } from "@/lib/drones";
 import { useT } from "@/lib/i18n";
-import type { Alert } from "@/lib/missions/types";
+import { MAX_TAKEOFF_POINTS, type Alert, type TakeoffPoint } from "@/lib/missions/types";
 import { cn } from "@/lib/utils";
 
 function NewMission() {
@@ -64,6 +64,22 @@ function NewMission() {
   }, [alertId, applyAlert]);
 
   const onArea = useCallback((p: GeoJSON.Polygon | null) => setArea(p), []);
+  const [takeoff, setTakeoff] = useState<TakeoffPoint[]>([]);
+  const addTakeoff = useCallback(
+    (p: { lat: number; lng: number }) =>
+      setTakeoff((list) => {
+        if (list.length >= MAX_TAKEOFF_POINTS) {
+          toast.info(t("Como máximo 3 puntos de despegue"));
+          return list;
+        }
+        return [...list, p];
+      }),
+    [t],
+  );
+  const moveTakeoff = useCallback(
+    (i: number, p: { lat: number; lng: number }) => setTakeoff((list) => list.map((x, j) => (j === i ? { ...x, ...p } : x))),
+    [],
+  );
   const canCreate = !!s.profile && (s.profile.role === "creator" || s.profile.is_admin);
   const refAlt = type === "mapping" ? altitude : 80;
   let goalBase: bigint | null = null;
@@ -92,6 +108,7 @@ function NewMission() {
           demo,
           alertId: alert?.id,
           allowedDrones: allowed,
+          takeoffPoints: takeoff.map((p) => ({ lat: p.lat, lng: p.lng, note: p.note?.trim() || undefined })),
           ...(type === "mapping" ? { altitudeM: altitude, overlapFrontPct: front, overlapSidePct: side } : {}),
         },
       });
@@ -207,7 +224,15 @@ function NewMission() {
       <div className="space-y-2">
         <p className="text-sm font-medium">{t("Área de la misión")}</p>
         <div className="overflow-hidden rounded-xl border border-border">
-          <DrawAreaMap value={area} onChange={onArea} alerts={alerts.data ?? []} onAlert={applyAlert} />
+          <DrawAreaMap
+            value={area}
+            onChange={onArea}
+            alerts={alerts.data ?? []}
+            onAlert={applyAlert}
+            takeoff={takeoff}
+            onAddTakeoff={addTakeoff}
+            onMoveTakeoff={moveTakeoff}
+          />
         </div>
         <p className="text-sm text-muted-foreground">
           {area ? `${hectares(area)} ha` : t("Usa la herramienta de polígono (arriba a la izquierda) para dibujar el área.")}
@@ -215,6 +240,28 @@ function NewMission() {
         <p className="text-xs text-muted-foreground">
           {t("Los círculos naranjas son alertas oficiales (ubicación aproximada: centro de la provincia). Toca una y elige «Usar esta alerta» para prellenar la misión.")}
         </p>
+
+        <fieldset className="space-y-2 pt-2">
+          <legend className="text-sm font-medium">{t("Puntos de despegue sugeridos (opcional)")}</legend>
+          <p className="text-xs text-muted-foreground">
+            {t("Si conoces la zona, marca hasta 3 lugares seguros para despegar con la herramienta de marcador del mapa. Son sugerencias: el piloto decide.")}
+          </p>
+          {takeoff.map((p, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{i + 1}</span>
+              <Input
+                value={p.note ?? ""}
+                maxLength={80}
+                placeholder={t("Nota: plaza del caserío, acceso por trocha…")}
+                aria-label={t("Nota del punto {n}", { n: i + 1 })}
+                onChange={(e) => setTakeoff((list) => list.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))}
+              />
+              <Button type="button" variant="ghost" size="sm" onClick={() => setTakeoff((list) => list.filter((_, j) => j !== i))}>
+                {t("Quitar")}
+              </Button>
+            </div>
+          ))}
+        </fieldset>
       </div>
     </form>
   );

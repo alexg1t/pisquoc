@@ -12,7 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/components/providers/session";
 import { q, usePublic } from "@/lib/missions/hooks";
 import { PART_LABEL } from "@/lib/missions/labels";
-import { activeDeadline, BONUS_OPEN, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
+import { activeDeadline, BONUS_OPEN, directionsUrl, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
 import { droneById, droneNames, usableDrones } from "@/lib/drones";
 import { useT } from "@/lib/i18n";
 import { translate, translateError, type Lang } from "@/lib/i18n/core";
@@ -123,8 +123,26 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
           <OrthoCompareMap area={m.area} imageUrl={publicFileUrl(orthoFile.storage_path)} bounds={ortho.ortho_bounds!} capturedOn={ortho.ortho_captured_on} />
         ) : (
           <div className="overflow-hidden rounded-xl border border-border">
-            <AreaMap area={m.area} height={360} />
+            <AreaMap area={m.area} takeoff={m.takeoff_points} height={360} />
           </div>
+        )}
+
+        {m.takeoff_points.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium">{t("Puntos de despegue sugeridos por el creador")}</h2>
+            <ol className="space-y-1 text-sm">
+              {m.takeoff_points.map((p, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-semibold">{i + 1}.</span>
+                  <span>{p.note || t("Sin nota")}</span>
+                  <a className="underline underline-offset-2" href={directionsUrl(p)} target="_blank" rel="noreferrer">
+                    {t("Cómo llegar")}
+                  </a>
+                </li>
+              ))}
+            </ol>
+            <p className="text-xs text-muted-foreground">{t("Son sugerencias: el piloto decide desde dónde despega.")}</p>
+          </section>
         )}
 
         {m.description && <p className="whitespace-pre-line leading-relaxed">{m.description}</p>}

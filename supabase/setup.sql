@@ -1,4 +1,4 @@
--- PisquOC: setup completo (migraciones 0001 a 0009 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
+-- PisquOC: setup completo (migraciones 0001 a 0010 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
 -- en lugar de las migraciones, nunca además de ellas. Luego: npx tsx scripts/set-cron-config.mts <url de la app>.
 
 -- PisquOC: esquema (specs/001-pisquoc-mvp/data-model.md)
@@ -306,3 +306,6 @@ alter table mission_events add column sending_at timestamptz;
 -- 0009_drones.sql
 alter table profiles add column drones text[] not null default '{}';
 alter table missions add column allowed_drones text[], add column pilot_drone text;
+
+-- 0010_takeoff_points.sql
+alter table missions add column takeoff_points jsonb not null default '[]';

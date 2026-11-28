@@ -199,6 +199,21 @@ export const en = {
   "Los círculos naranjas son alertas oficiales (ubicación aproximada: centro de la provincia). Toca una y elige «Usar esta alerta» para prellenar la misión.":
     "Orange circles are official alerts (approximate location: center of the province). Tap one and choose “Use this alert” to prefill the mission.",
 
+  // Puntos de despegue
+  "Despegue sugerido {n}": "Suggested takeoff {n}",
+  "Cómo llegar": "Directions",
+  "Puntos de despegue sugeridos (opcional)": "Suggested takeoff points (optional)",
+  "Si conoces la zona, marca hasta 3 lugares seguros para despegar con la herramienta de marcador del mapa. Son sugerencias: el piloto decide.":
+    "If you know the area, mark up to 3 safe places to take off with the map's marker tool. They're suggestions: the pilot decides.",
+  "Nota: plaza del caserío, acceso por trocha…": "Note: village square, dirt-road access…",
+  "Nota del punto {n}": "Note for point {n}",
+  "Quitar": "Remove",
+  "Como máximo 3 puntos de despegue": "At most 3 takeoff points",
+  "Puntos de despegue sugeridos por el creador": "Takeoff points suggested by the creator",
+  "Sin nota": "No note",
+  "Son sugerencias: el piloto decide desde dónde despega.": "They're suggestions: the pilot decides where to take off.",
+  "El punto de despegue debe estar dentro de Perú": "The takeoff point must be inside Peru",
+
   // Página de misión
   "¿Borrar esta misión? No se puede deshacer.": "Delete this mission? This can't be undone.",
   "Misión borrada": "Mission deleted",
