@@ -302,7 +302,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
             <p className="text-muted-foreground">
               {t("El sistema lo aplica solo en menos de un minuto. Cualquiera puede ejecutarlo también, sin depender de la plataforma:")}
             </p>
-            <code className="mt-2 block overflow-x-auto rounded bg-muted p-2 text-xs">npx tsx scripts/crank.ts {m.id}</code>
+            <code className="mt-2 block overflow-x-auto rounded bg-muted p-2 text-xs">npx tsx scripts/crank.mts {m.id} &lt;wallet.json&gt;</code>
           </section>
         )}
 
