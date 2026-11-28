@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AreaMap, OrthoCompareMap } from "@/components/map";
@@ -30,6 +31,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   const s = useSession();
   const [busy, setBusy] = useState(false);
   const [drone, setDrone] = useState("");
+  const router = useRouter();
   const now = useNow(5000);
   const mission = usePublic<Mission>(() => q().from("missions").select("*").eq("id", id).single(), [id], 5000);
   const events = usePublic<MissionEvent[]>(() => q().from("mission_events").select("*").eq("mission_id", id).order("created_at"), [id], 5000);
@@ -67,6 +69,19 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   const takeBlocked = !!m.allowed_drones && usable.length === 0;
   const chosen = usable.includes(drone) ? drone : usable[0];
   const pilotDrone = isPilot ? droneById(m.pilot_drone) : undefined;
+
+  async function remove() {
+    if (!confirm("¿Borrar esta misión? No se puede deshacer.")) return;
+    setBusy(true);
+    try {
+      await s.authFetch(`/api/missions/${id}`, { method: "DELETE" });
+      toast.success("Misión borrada");
+      router.push("/me");
+    } catch (e) {
+      toast.error((e as Error).message);
+      setBusy(false);
+    }
+  }
 
   async function act(url: string, ok: string, body: unknown = {}) {
     setBusy(true);
@@ -155,7 +170,14 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
           )}
           {m.status === "funding" &&
             (isCreator ? (
-              <DonateDialog m={m} mode="base" onDone={reload} defaultOpen />
+              <>
+                <DonateDialog m={m} mode="base" onDone={reload} defaultOpen />
+                {BigInt(m.funded_usdc) === 0n && (
+                  <Button variant="ghost" size="sm" className="w-full text-rose-700" disabled={busy} onClick={remove}>
+                    Borrar misión (aún no pagada)
+                  </Button>
+                )}
+              </>
             ) : (
               <p className="rounded-lg bg-muted p-3 text-sm">Esperando que el creador pague el vuelo. Luego queda disponible para los pilotos.</p>
             ))}
