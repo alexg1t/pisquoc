@@ -59,10 +59,11 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          {s.profile ? (
+          {s.profile || s.mode ? (
+            // Con sesión de Pollar pero sin perfil (error al vincular) también se puede salir.
             <>
               <span className="text-sm">
-                {s.profile.display_name}
+                {s.profile?.display_name ?? "Tu cuenta"}
                 {s.mode === "demo" && <span className="ml-1 text-xs text-muted-foreground">(demo)</span>}
               </span>
               <Button variant="outline" size="sm" onClick={s.logout}>

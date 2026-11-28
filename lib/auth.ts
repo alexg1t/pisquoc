@@ -2,7 +2,7 @@ import "server-only";
 import { generateKeyPairSigner } from "@solana/kit";
 import { db } from "@/lib/supabase/server";
 import { ApiError } from "@/lib/api/http";
-import { addressInVerified, verifyPollarToken } from "@/lib/pollar/server";
+import { pollarSolanaWallets, verifyPollarToken } from "@/lib/pollar/server";
 import { flag } from "@/lib/env";
 
 export type Profile = {
@@ -55,10 +55,7 @@ export async function requireUser(req: Request): Promise<Profile> {
   const hint = req.headers.get("x-solana-address") ?? "";
   let address = existing?.solana_address as string | undefined;
   if (!address || (hint && hint !== address)) {
-    if (!hint || !addressInVerified(user.raw, hint)) {
-      // ponytail: diagnóstico del primer login real; la forma de /tokens/verify no está documentada. Quitar cuando funcione.
-      const raw = (user.raw ?? {}) as Record<string, unknown>;
-      console.warn("WALLET_NOT_LINKED", JSON.stringify({ hint, keys: Object.keys(raw), wallet: raw.wallet ?? raw.wallets ?? null }));
+    if (!hint || !(await pollarSolanaWallets(user.userId)).includes(hint)) {
       throw new ApiError(403, "WALLET_NOT_LINKED", "No se pudo verificar tu wallet de Pollar");
     }
     address = hint;

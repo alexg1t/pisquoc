@@ -5,8 +5,6 @@ export type VerifiedPollarUser = {
   userId: string;
   email: string | null;
   name: string | null;
-  /** Respuesta completa verificada (su forma exacta no está documentada). */
-  raw: unknown;
   expiresAt: number;
 };
 
@@ -34,7 +32,6 @@ export async function verifyPollarToken(token: string): Promise<VerifiedPollarUs
     userId,
     email: typeof profile.email === "string" ? profile.email : null,
     name: typeof profile.name === "string" ? profile.name : null,
-    raw: c,
     expiresAt: Math.min(exp || Date.now() + 300_000, Date.now() + 300_000),
   };
   cache.set(token, user);
@@ -42,10 +39,16 @@ export async function verifyPollarToken(token: string): Promise<VerifiedPollarUs
 }
 
 /**
- * La forma del campo `wallet` de /tokens/verify no está documentada. El cliente indica su
- * dirección Solana y el servidor la acepta SOLO si aparece en la respuesta verificada.
+ * Direcciones Solana del usuario según Pollar (`GET /v3/users?q=<id>`). `/tokens/verify` no sirve para esto:
+ * su campo `wallet` solo trae la wallet de Stellar y llega `null` en una app solo-Solana.
  */
-export function addressInVerified(raw: unknown, address: string): boolean {
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return false;
-  return JSON.stringify(raw).includes(`"${address}"`);
+export async function pollarSolanaWallets(userId: string): Promise<string[]> {
+  const res = await fetch(`https://server.api.pollar.xyz/v3/users?q=${encodeURIComponent(userId)}`, {
+    headers: { "x-pollar-api-key": env("POLLAR_SECRET_KEY") },
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+  const body = (await res.json()) as { content?: { items?: { id: string; wallets?: { network: string; public_key: string }[] }[] } };
+  const u = body.content?.items?.find((i) => i.id === userId);
+  return (u?.wallets ?? []).filter((w) => w.network === "SOLANA").map((w) => w.public_key);
 }

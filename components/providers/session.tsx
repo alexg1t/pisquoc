@@ -2,6 +2,7 @@
 
 import { PollarProvider, usePollar } from "@pollar/react";
 import "@pollar/react/styles.css";
+import { toast } from "sonner";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type Profile = {
@@ -101,7 +102,12 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
   useEffect(() => {
     let alive = true;
     const load = mode
-      ? authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} }).then((r) => r.profile).catch(() => null)
+      ? authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} })
+          .then((r) => r.profile)
+          .catch((e: Error) => {
+            toast.error(e.message, { id: "session" });
+            return null;
+          })
       : Promise.resolve(null);
     void load.then((p) => {
       if (!alive) return;
