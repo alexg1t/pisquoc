@@ -2,6 +2,7 @@ import { env } from "@/lib/env";
 import { ApiError, json, route } from "@/lib/api/http";
 import { db } from "@/lib/supabase/server";
 import { fetchAlerts, SOURCES } from "@/lib/firecrawl/alerts";
+import { refreshClimateStatus } from "@/lib/firecrawl/enfen";
 import { locate } from "@/lib/geo/ubigeo";
 
 export const maxDuration = 120;
@@ -39,6 +40,12 @@ export const POST = route(async (req: Request) => {
     } catch (e) {
       report[s.source] = `error: ${(e as Error).message}`.slice(0, 200);
     }
+  }
+  // Estado de El Niño (ENFEN) para la franja de la portada; como máximo cada 6 h.
+  try {
+    report.enfen = await refreshClimateStatus();
+  } catch (e) {
+    report.enfen = `error: ${(e as Error).message}`.slice(0, 200);
   }
   return json({ report });
 });

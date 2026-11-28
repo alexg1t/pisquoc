@@ -199,6 +199,49 @@ export const en = {
   "Los círculos naranjas son alertas oficiales (ubicación aproximada: centro de la provincia). Toca una y elige «Usar esta alerta» para prellenar la misión.":
     "Orange circles are official alerts (approximate location: center of the province). Tap one and choose “Use this alert” to prefill the mission.",
 
+  // Landing: El Niño, el problema, cómo funciona, verificable
+  "Estado de El Niño": "El Niño status",
+  "ENFEN, hoy:": "ENFEN, today:",
+  "Comunicado oficial N.° {n}, {date}": "Official statement No. {n}, {date}",
+  "Ver comunicados del ENFEN": "See ENFEN statements",
+  "El problema": "The problem",
+  "Cada temporada de lluvias, los huaicos, inundaciones y deslizamientos golpean a las mismas comunidades. Hay pilotos de dron dispuestos a volar, pero nadie financia cada vuelo ni muestra qué produjo el dinero.":
+    "Every rainy season, mudslides, floods and landslides hit the same communities. Drone pilots are willing to fly, but nobody funds each flight or shows what the money produced.",
+  "1,1 millones": "1.1 million",
+  "de personas afectadas por El Niño costero de 2017 (231 874 damnificados y 143 fallecidos)":
+    "people affected by the 2017 coastal El Niño (231,874 left homeless or in need and 143 deaths)",
+  "al 17 de mayo de 2017": "as of May 17, 2017",
+  "7 056": "7,056",
+  "emergencias por lluvias en una sola temporada (2024-2025): 112 310 damnificados y 94 fallecidos":
+    "rain emergencies in a single season (2024–2025): 112,310 left homeless or in need and 94 deaths",
+  "al 31 de marzo de 2025": "as of March 31, 2025",
+  "Ahora": "Now",
+  "El Niño costero de 2026 sigue activo, con magnitud extraordinaria prevista hasta febrero de 2027 y lluvias por encima de lo normal.":
+    "The 2026 coastal El Niño is still active, with extraordinary magnitude expected until February 2027 and above-normal rainfall.",
+  "ENFEN, estado de alerta vigente (arriba)": "ENFEN, current alert status (above)",
+  "Cómo funciona": "How it works",
+  "1. Crear y pagar": "1. Create and pay",
+  "El creador dibuja el área o parte de una alerta oficial, y paga el vuelo completo en USDC a un depósito en garantía.":
+    "The creator draws the area or starts from an official alert, and pays for the whole flight in USDC into an escrow.",
+  "2. Un piloto vuela": "2. A pilot flies",
+  "Un piloto con identidad verificada y el dron adecuado toma la misión y descarga el plan de vuelo para su dron.":
+    "A pilot with a verified identity and the right drone takes the mission and downloads the flight plan for their drone.",
+  "3. Entrega y aprobación": "3. Delivery and approval",
+  "La huella de las imágenes queda registrada onchain. El creador aprueba; si no responde en 72 h, se aprueba sola.":
+    "The images' fingerprint is recorded onchain. The creator approves; if they don't respond within 72 h, it auto-approves.",
+  "4. Pago verificable": "4. Verifiable payout",
+  "El programa paga al piloto o devuelve el dinero a quien lo puso. Cada paso tiene su transacción pública.":
+    "The program pays the pilot or returns the money to whoever put it in. Every step has a public transaction.",
+  "Verificable en Solana": "Verifiable on Solana",
+  "Ver el programa en el explorer": "View the program on the explorer",
+  "En depósito ahora": "In escrow now",
+  "Pagado a pilotos": "Paid to pilots",
+  "Misiones pagadas": "Paid missions",
+  "El dinero solo puede ir al piloto asignado o volver a quien lo puso.": "Money can only go to the assigned pilot or back to whoever put it in.",
+  "Los plazos los impone el reloj de Solana y cualquiera puede ejecutarlos.": "Deadlines are enforced by Solana's clock, and anyone can execute them.",
+  "Cada movimiento enlaza a su transacción en el registro público.": "Every movement links to its transaction on the public ledger.",
+  "Red de pruebas (devnet): USDC sin valor real.": "Test network (devnet): USDC with no real value.",
+
   // Puntos de despegue
   "Despegue sugerido {n}": "Suggested takeoff {n}",
   "Cómo llegar": "Directions",
