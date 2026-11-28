@@ -66,6 +66,11 @@ export function SiteHeader() {
                 {s.profile?.display_name ?? "Tu cuenta"}
                 {s.mode === "demo" && <span className="ml-1 text-xs text-muted-foreground">(demo)</span>}
               </span>
+              {s.openBalance && (
+                <Button variant="outline" size="sm" onClick={s.openBalance}>
+                  Mi saldo
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={s.logout}>
                 Salir
               </Button>

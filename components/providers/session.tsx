@@ -30,6 +30,8 @@ type Session = {
   logout: () => void;
   refresh: () => Promise<void>;
   sendPayment: ((p: { destination: string; amount: string; mint: string }) => Promise<string>) | null;
+  /** Modal de saldo de Pollar (SOL y tokens de la wallet). Solo con sesión de Pollar. */
+  openBalance: (() => void) | null;
 };
 
 const Ctx = createContext<Session | null>(null);
@@ -60,6 +62,7 @@ type PollarBridge = {
   open: () => void;
   logout: () => void;
   sendPayment: Session["sendPayment"];
+  openBalance: () => void;
 };
 
 function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge | null }) {
@@ -137,6 +140,7 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       },
       refresh,
       sendPayment: mode === "pollar" ? pollar?.sendPayment ?? null : null,
+      openBalance: mode === "pollar" ? pollar?.openBalance ?? null : null,
     }),
     [profile, loading, mode, pollar, authFetch, refresh],
   );
@@ -165,6 +169,7 @@ function PollarBridgeProvider({ children }: { children: ReactNode }) {
       token,
       address,
       open: p.openLoginModal,
+      openBalance: p.openWalletBalanceModal,
       logout: () => void client.logout(),
       sendPayment: async ({ destination, amount, mint }) => {
         const out = await client.sendPayment({ chain: "SOLANA", destination, amount, mint });
@@ -172,7 +177,7 @@ function PollarBridgeProvider({ children }: { children: ReactNode }) {
         throw new Error(out.status === "error" ? "El pago no se pudo completar" : "El pago requiere confirmación adicional");
       },
     }),
-    [token, address, p.openLoginModal, client],
+    [token, address, p.openLoginModal, p.openWalletBalanceModal, client],
   );
   return <Core pollar={bridge}>{children}</Core>;
 }
