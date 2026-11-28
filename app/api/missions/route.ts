@@ -10,6 +10,7 @@ import { STANDARD_DURATIONS } from "@/lib/solana/instructions";
 import { createMissionIx } from "@/lib/solana/instructions";
 import { sendIxs } from "@/lib/solana/client";
 import { syncMissions } from "@/lib/solana/sync";
+import { DRONE_IDS } from "@/lib/drones";
 
 const Body = z
   .object({
@@ -24,6 +25,8 @@ const Body = z
     overlapSidePct: z.number().int().min(50).max(90).optional(),
     alertId: z.string().uuid().optional(),
     demo: z.boolean().default(false),
+    /** Vacío o ausente = cualquier dron. */
+    allowedDrones: z.array(z.enum(DRONE_IDS, { message: "Dron desconocido" })).optional(),
   })
   .refine((b) => b.type !== "mapping" || (b.altitudeM && b.overlapFrontPct && b.overlapSidePct), {
     message: "El mapeo necesita altura y traslapes",
@@ -64,6 +67,7 @@ export const POST = route(async (req: Request) => {
     requires_license: b.requiresLicense,
     demo: b.demo,
     alert_id: b.alertId ?? null,
+    allowed_drones: b.allowedDrones?.length ? [...new Set(b.allowedDrones)] : null,
   });
   if (error) throw error;
 

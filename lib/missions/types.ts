@@ -14,6 +14,9 @@ export type Mission = {
   overlap_side_pct: number | null;
   goal_usdc: string;
   requires_license: boolean;
+  /** null = cualquier dron. Ids de lib/drones.ts. */
+  allowed_drones: string[] | null;
+  pilot_drone: string | null;
   demo: boolean;
   alert_id: string | null;
   status: string;

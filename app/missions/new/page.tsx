@@ -12,6 +12,7 @@ import { useSession } from "@/components/providers/session";
 import { hectares, squareAround } from "@/lib/geo/area";
 import { formatPen, toBase } from "@/lib/money";
 import { q, usePublic } from "@/lib/missions/hooks";
+import { DRONES, gsdCm } from "@/lib/drones";
 import type { Alert } from "@/lib/missions/types";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ function NewMission() {
   const [side, setSide] = useState(65);
   const [requiresLicense, setRequiresLicense] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [allowed, setAllowed] = useState<string[]>([]); // vacío = cualquier dron
   const [alert, setAlert] = useState<Alert | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -55,6 +57,7 @@ function NewMission() {
 
   const onArea = useCallback((p: GeoJSON.Polygon | null) => setArea(p), []);
   const canCreate = !!s.profile && (s.profile.role === "creator" || s.profile.is_admin);
+  const refAlt = type === "mapping" ? altitude : 80;
   let goalBase: bigint | null = null;
   try {
     goalBase = toBase(goal);
@@ -80,6 +83,7 @@ function NewMission() {
           requiresLicense,
           demo,
           alertId: alert?.id,
+          allowedDrones: allowed,
           ...(type === "mapping" ? { altitudeM: altitude, overlapFrontPct: front, overlapSidePct: side } : {}),
         },
       });
@@ -150,6 +154,29 @@ function NewMission() {
             ))}
           </div>
         )}
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Drones permitidos</legend>
+          <p className="text-xs text-muted-foreground">
+            Limítalos si tu equipo necesita cierta calidad de imagen. Resolución aproximada a {refAlt} m
+            {type === "quick_report" ? " (referencia)" : ""}.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={allowed.length === 0} onChange={() => setAllowed([])} />
+            Libre (cualquier dron)
+          </label>
+          {DRONES.map((d) => (
+            <label key={d.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={allowed.includes(d.id)}
+                onChange={() => setAllowed((a) => (a.includes(d.id) ? a.filter((x) => x !== d.id) : [...a, d.id]))}
+              />
+              {d.name}
+              <span className="text-muted-foreground">≈ {gsdCm(d, refAlt).toLocaleString("es-PE", { maximumFractionDigits: 1 })} cm/px</span>
+            </label>
+          ))}
+        </fieldset>
 
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={requiresLicense} onChange={(e) => setRequiresLicense(e.target.checked)} />

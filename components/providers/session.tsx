@@ -13,6 +13,7 @@ export type Profile = {
   license_status: string;
   is_admin: boolean;
   role: "creator" | "member" | null;
+  drones: string[];
 };
 
 type Session = {

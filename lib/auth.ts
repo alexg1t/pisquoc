@@ -16,6 +16,8 @@ export type Profile = {
   license_file_path: string | null;
   is_admin: boolean;
   role: "creator" | "member" | null;
+  /** Ids de lib/drones.ts. */
+  drones: string[];
 };
 
 const admins = () => (process.env.ADMIN_POLLAR_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);

@@ -12,11 +12,24 @@ import { useSession } from "@/components/providers/session";
 import { q, usePublic } from "@/lib/missions/hooks";
 import { PART_LABEL } from "@/lib/missions/labels";
 import { activeDeadline, BONUS_OPEN, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
+import { droneById, droneNames, usableDrones } from "@/lib/drones";
+
+/** Descarga un archivo de la API; si la API responde con error, lo muestra en vez de bajar el JSON. */
+async function download(url: string, filename: string) {
+  const r = await fetch(url);
+  if (!r.ok) return void toast.error((await r.json().catch(() => null))?.error?.message ?? "No se pudo generar el plan");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 export default function MissionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const s = useSession();
   const [busy, setBusy] = useState(false);
+  const [drone, setDrone] = useState("");
   const now = useNow(5000);
   const mission = usePublic<Mission>(() => q().from("missions").select("*").eq("id", id).single(), [id], 5000);
   const events = usePublic<MissionEvent[]>(() => q().from("mission_events").select("*").eq("mission_id", id).order("created_at"), [id], 5000);
@@ -49,10 +62,16 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
     void deliveries.reload();
   };
 
-  async function act(url: string, ok: string, method = "POST") {
+  // Drones del piloto que sirven para esta misión; con varios, elige con cuál la toma.
+  const usable = usableDrones(m.allowed_drones, s.profile?.drones ?? []);
+  const takeBlocked = !!m.allowed_drones && usable.length === 0;
+  const chosen = usable.includes(drone) ? drone : usable[0];
+  const pilotDrone = isPilot ? droneById(m.pilot_drone) : undefined;
+
+  async function act(url: string, ok: string, body: unknown = {}) {
     setBusy(true);
     try {
-      await s.authFetch(url, { method, json: method === "POST" ? {} : undefined });
+      await s.authFetch(url, { method: "POST", json: body });
       toast.success(ok);
       reload();
     } catch (e) {
@@ -70,6 +89,7 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
             <TypeBadge type={m.type} demo={m.demo} />
             <StatusBadge status={m.status} />
             {m.requires_license && <span className="text-xs text-muted-foreground">Exige licencia verificada</span>}
+            <span className="text-xs text-muted-foreground">{m.allowed_drones ? `Drones: ${droneNames(m.allowed_drones)}` : "Cualquier dron"}</span>
           </div>
           <h1 className="font-display text-3xl leading-tight sm:text-4xl">{m.title}</h1>
           <p className="text-sm text-muted-foreground">
@@ -178,15 +198,45 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
               Seguir misión
             </Button>
           )}
-          {m.type === "mapping" && (
-            <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/missions/${m.id}/kml`}>
-              Descargar KML del plan de vuelo
-            </a>
-          )}
+          {m.type === "mapping" &&
+            // El plan depende del dron con el que el piloto tomó la misión; los demás ven el KML del área.
+            (pilotDrone?.app === "litchi" ? (
+              <>
+                <Button size="sm" variant="outline" onClick={() => download(`/api/missions/${m.id}/plan?format=litchi`, `pisquoc-${m.id.slice(0, 8)}-litchi.csv`)}>
+                  Plan para Litchi (CSV)
+                </Button>
+                <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/missions/${m.id}/plan`}>
+                  KML para Dronelink o a mano
+                </a>
+              </>
+            ) : (
+              <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/missions/${m.id}/plan`}>
+                {pilotDrone?.app === "pilot2" ? "KML para DJI Pilot 2" : "Descargar KML del área"}
+              </a>
+            ))}
           {m.status === "available" && isMember && (
-            <Button size="sm" disabled={busy} onClick={() => act(`/api/missions/${m.id}/take`, "Tomaste la misión: tu plazo empezó")}>
-              Tomar misión
-            </Button>
+            <>
+              {usable.length > 1 && (
+                <select className="h-8 rounded-md border border-border bg-background px-2 text-sm" value={chosen} onChange={(e) => setDrone(e.target.value)} aria-label="Dron con el que vuelas">
+                  {usable.map((id) => (
+                    <option key={id} value={id}>
+                      {droneById(id)?.name ?? id}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button size="sm" disabled={busy || takeBlocked} onClick={() => act(`/api/missions/${m.id}/take`, "Tomaste la misión: tu plazo empezó", chosen ? { drone: chosen } : {})}>
+                Tomar misión
+              </Button>
+              {takeBlocked && (
+                <p className="w-full text-xs text-muted-foreground">
+                  Necesitas uno de estos drones: {droneNames(m.allowed_drones!)}.{" "}
+                  <Link href="/me" className="underline">
+                    Agrégalo en Mi panel
+                  </Link>
+                </p>
+              )}
+            </>
           )}
           {isPilot && ["in_flight", "processing_ortho"].includes(m.status) && (
             <Link className={buttonVariants({ size: "sm" })} href="/me">

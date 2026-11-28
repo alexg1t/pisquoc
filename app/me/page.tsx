@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSession } from "@/components/providers/session";
 import { sb } from "@/lib/supabase/browser";
+import { DRONES } from "@/lib/drones";
 import { q } from "@/lib/missions/hooks";
 import { activeDeadline, BONUS_OPEN, type Mission, type MissionEvent } from "@/lib/missions/types";
 
@@ -90,6 +91,7 @@ export default function MePage() {
           </TabsList>
           <TabsContent value="pilotar" className="space-y-10 pt-4">
             <Verification call={call} />
+            <MyDrones />
             <PilotPanel kycOk={["approved", "simulated_approved"].includes(p.kyc_status)} />
             <Payouts piloting={me?.piloting ?? []} call={call} />
           </TabsContent>
@@ -103,6 +105,41 @@ export default function MePage() {
 }
 
 type Call = (url: string, json: unknown, ok: string) => Promise<void>;
+
+/** Drones del piloto: definen qué misiones puede tomar y qué plan de vuelo descarga. */
+function MyDrones() {
+  const s = useSession();
+  const mine = s.profile!.drones;
+  const [busy, setBusy] = useState(false);
+  async function toggle(id: string) {
+    setBusy(true);
+    try {
+      const drones = mine.includes(id) ? mine.filter((d) => d !== id) : [...mine, id];
+      await s.authFetch("/api/profile/drones", { method: "PUT", json: { drones } });
+      await s.refresh();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+      <h2 className="font-medium">Mis drones</h2>
+      <p className="text-xs text-muted-foreground">
+        Algunas misiones solo aceptan ciertos drones. El plan de vuelo que descargas depende del dron con el que tomas la misión.
+      </p>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {DRONES.map((d) => (
+          <label key={d.id} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" disabled={busy} checked={mine.includes(d.id)} onChange={() => toggle(d.id)} />
+            {d.name}
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** Panel del creador: sus misiones, lo que falta pagar y lo que tiene que revisar. */
 function CreatorPanel({ created }: { created: Mission[] }) {
