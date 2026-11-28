@@ -24,6 +24,7 @@ export type MissionEvent = {
   tx_signature: string | null;
   attempts: number;
   last_error: string | null;
+  sending_at: string | null;
   created_at: string;
 };
 

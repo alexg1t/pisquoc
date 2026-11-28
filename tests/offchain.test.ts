@@ -40,8 +40,18 @@ describe("intent", () => {
 
 describe("nextAction", () => {
   it("no reenvía si hay firma en vuelo", () => {
-    expect(nextAction({ status: "failed", tx_signature: "sig", attempts: 1 }, { signature: "unknown" })).toBe("wait");
+    const now = Date.parse("2026-11-27T12:00:00Z");
+    const fresh = new Date(now - 60_000).toISOString();
+    expect(nextAction({ status: "failed", tx_signature: "sig", attempts: 1, sending_at: fresh }, { signature: "unknown" }, now)).toBe("wait");
+    expect(nextAction({ status: "sending", tx_signature: null, attempts: 1, sending_at: fresh }, {}, now)).toBe("wait");
     expect(nextAction({ status: "sending", tx_signature: "sig", attempts: 1 }, { signature: "confirmed" })).toBe("mark_confirmed");
+  });
+  it("reintenta un 'sending' de un proceso muerto", () => {
+    const now = Date.parse("2026-11-27T12:00:00Z");
+    const old = new Date(now - 6 * 60_000).toISOString();
+    expect(nextAction({ status: "sending", tx_signature: null, attempts: 1, sending_at: old }, {}, now)).toBe("send");
+    expect(nextAction({ status: "sending", tx_signature: "sig", attempts: 1, sending_at: old }, { signature: "unknown" }, now)).toBe("send");
+    expect(nextAction({ status: "sending", tx_signature: "sig", attempts: 5, sending_at: old }, { signature: "unknown" }, now)).toBe("give_up");
   });
   it("InvalidState con la cuenta ya cambiada se marca confirmado", () => {
     expect(nextAction({ status: "failed", tx_signature: null, attempts: 2 }, { alreadyApplied: true })).toBe("mark_confirmed");

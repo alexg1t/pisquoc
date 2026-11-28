@@ -118,9 +118,10 @@ SELECT público.
 | payload | jsonb | Por ejemplo `{source:'pollar'\|'simulated', payment_signature, part, delivery_id, target_mission_id, expired_from}` |
 | idempotency_key | text UNIQUE NOT NULL | Ver claves abajo |
 | status | enum `pending\|sending\|confirmed\|failed\|offchain` | |
-| tx_signature | text NULL | Firma de la instrucción del programa (o de la transferencia en `excess_refund`) |
+| tx_signature | text NULL | Firma de la instrucción del programa (o de la transferencia en `excess_refund`). Se guarda antes de transmitir |
 | attempts | int default 0 | Máximo 5 |
 | last_error | text NULL | |
+| sending_at | timestamptz NULL | Inicio del último intento. Un `sending` (o una firma sin confirmar) con más de 5 min se reintenta |
 | created_at, confirmed_at | timestamptz | |
 
 SELECT público (es la línea de tiempo, FR-028). Los eventos `expiry` y `auto_approval` ejecutados

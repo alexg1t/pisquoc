@@ -79,10 +79,12 @@ export function explorerAddress(a: string) {
 /**
  * Firma con el operador (fee payer) y envía. El preflight de RPC simula la transacción antes
  * de aceptarla, así que un error del programa vuelve aquí sin gastar fees.
+ * `onSigned` corre antes de transmitir: si el proceso muere después, la firma ya quedó guardada.
  */
 export async function sendIxs(
   ixs: Instruction[],
   feePayer?: TransactionSigner,
+  onSigned?: (signature: Signature) => Promise<void>,
 ): Promise<{ signature: Signature; confirmed: boolean }> {
   const payer = feePayer ?? (await operatorSigner());
   return withRpc(async (rpc) => {
@@ -95,6 +97,7 @@ export async function sendIxs(
     );
     const tx = await signTransactionMessageWithSigners(msg);
     const signature = getSignatureFromTransaction(tx);
+    await onSigned?.(signature);
     await rpc
       .sendTransaction(getBase64EncodedWireTransaction(tx), {
         encoding: "base64",

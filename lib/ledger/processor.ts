@@ -107,17 +107,19 @@ export async function processEvent(e: MissionEvent): Promise<MissionEvent["statu
     return "confirmed";
   }
 
-  // send: compare-and-set a 'sending' para que dos procesos no envíen el mismo evento.
+  // send: compare-and-set sobre attempts para que dos procesos no envíen el mismo evento.
+  // Incluye 'sending': nextAction solo llega aquí con uno vencido (el proceso que lo tomó murió).
   const { data: claimed } = await db()
     .from("mission_events")
-    .update({ status: "sending", attempts: e.attempts + 1 })
+    .update({ status: "sending", attempts: e.attempts + 1, sending_at: new Date().toISOString() })
     .eq("id", e.id)
-    .in("status", ["pending", "failed"])
+    .eq("attempts", e.attempts)
+    .in("status", ["pending", "failed", "sending"])
     .select("id").throwOnError();
   if (!claimed?.length) return e.status;
 
   try {
-    const { signature, confirmed } = await sendIxs(await buildIxs(e));
+    const { signature, confirmed } = await sendIxs(await buildIxs(e), undefined, (sig) => setStatus(e.id, { tx_signature: sig }));
     if (!confirmed) {
       await setStatus(e.id, { status: "failed", tx_signature: signature, last_error: "Sin confirmar todavía" });
       return "failed";
@@ -133,6 +135,8 @@ export async function processEvent(e: MissionEvent): Promise<MissionEvent["statu
     const permanent = (pe != null && !tooEarly) || e.attempts + 1 >= MAX_ATTEMPTS;
     await setStatus(e.id, {
       status: "failed",
+      // Error del programa = la transacción no cambió nada: se olvida la firma para reintentar sin esperar STALE_MS.
+      ...(pe ? { tx_signature: null } : {}),
       attempts: permanent ? MAX_ATTEMPTS : e.attempts + 1,
       last_error: pe ? pe.code : String((err as Error).message ?? err).slice(0, 500),
     });
@@ -143,7 +147,9 @@ export async function processEvent(e: MissionEvent): Promise<MissionEvent["statu
 
 /** Procesa el outbox. Si se pasan ids, solo esos (llamado inline desde una ruta). */
 export async function processPending(ids?: string[], limit = 15) {
-  let q = db().from("mission_events").select("*").in("status", ["pending", "failed", "sending"]).lt("attempts", MAX_ATTEMPTS).order("created_at").limit(limit);
+  // 'sending' sin límite de intentos: uno que murió en el último intento igual hay que confirmarlo o darlo por fallido.
+  let q = db().from("mission_events").select("*").in("status", ["pending", "failed", "sending"])
+    .or(`attempts.lt.${MAX_ATTEMPTS},status.eq.sending`).order("created_at").limit(limit);
   if (ids) q = q.in("id", ids);
   const { data, error } = await q;
   if (error) {

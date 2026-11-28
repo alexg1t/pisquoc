@@ -28,4 +28,4 @@
 - [x] El cliente RPC rechaza mainnet.
 - [ ] **Login de demo** (`x-demo-user`): cualquiera puede actuar como un usuario `demo:*` si `DEMO_MODE` y `DEMO_LOGIN` están activos. **Apagarlos fuera de la demo.**
 - [ ] Límite de peticiones en `/api/*`: no implementado (el ataque se limita a gastar fees de devnet del operador).
-- [ ] Un evento del outbox atascado en `sending` tras una caída del proceso necesita reintento manual (`ponytail:` limitación conocida).
+- [x] Un evento del outbox atascado en `sending` tras una caída del proceso se reintenta a los 5 min (`sending_at`); la firma se guarda antes de transmitir, así que no se duplica un envío que sí aterrizó.

@@ -1,4 +1,4 @@
--- PisquOC: setup completo (migraciones 0001 a 0007 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
+-- PisquOC: setup completo (migraciones 0001 a 0008 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
 -- en lugar de las migraciones, nunca además de ellas. Luego: npx tsx scripts/set-cron-config.mts <url de la app>.
 
 -- PisquOC: esquema (specs/001-pisquoc-mvp/data-model.md)
@@ -299,3 +299,6 @@ create or replace view mission_balances as
          least(funded_usdc, goal_usdc) as base_usdc,
          greatest(funded_usdc - goal_usdc, 0) as bonus_usdc
   from missions;
+
+-- 0008_outbox_sending_at.sql
+alter table mission_events add column sending_at timestamptz;
