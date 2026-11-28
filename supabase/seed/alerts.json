@@ -1,0 +1,92 @@
+[
+  {
+    "source": "indeci",
+    "hazard": "Incendio Urbano",
+    "timing": "occurred",
+    "department": "Madre de Dios",
+    "province": null,
+    "district": "Laberinto",
+    "issued_at": "2026-11-26T20:22:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-complementario-n-15416-3-11-2026-coen-indeci-1345-horas-reporte-n-o-1-incendio-urbano-en-el-distrito-de-laberinto-madre-de-dios/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Lluvias Intensas",
+    "timing": "occurred",
+    "department": "Áncash",
+    "province": null,
+    "district": "San Marcos",
+    "issued_at": "2026-11-26T19:17:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-complementario-n-o-6029-24-4-2026-coen-indeci-1523-horas-reporte-n-o-1-lluvias-intensas-en-el-distrito-de-san-marcos-ancash/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Colapso de Estructura por Agente Climático",
+    "timing": "occurred",
+    "department": "Arequipa",
+    "province": null,
+    "district": "Chala",
+    "issued_at": "2026-11-26T19:12:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-complementario-n-16516-26-11-2026-coen-indeci-1912-horas-reporte-n-1-colapso-de-estructura-por-agente-climatico-en-el-distrito-de-chala-arequipa/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Huaico",
+    "timing": "occurred",
+    "department": "Áncash",
+    "province": null,
+    "district": "Shilla",
+    "issued_at": "2026-11-26T19:05:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-complementario-n-o-16515-26-11-2026-coen-indeci-1905-horas-reporte-n-2-huaico-en-el-distrito-de-shilla-ancash/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Vientos Fuertes",
+    "timing": "occurred",
+    "department": "Huancavelica",
+    "province": null,
+    "district": "Palca",
+    "issued_at": "2026-11-26T18:51:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-preliminar-n-1171-25-11-2026-coen-indeci-1215-horas-vientos-fuertes-en-el-distrito-de-palca-huancavelica/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Deslizamiento",
+    "timing": "occurred",
+    "department": "Áncash",
+    "province": null,
+    "district": "Amashca",
+    "issued_at": "2026-11-26T18:44:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-complementario-n-o-12781-23-9-2026-coen-indeci-1849-horas-reporte-n-o-1-deslizamiento-en-el-distrito-de-amashca-ancash/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Lluvias Intensas",
+    "timing": "occurred",
+    "department": "Piura",
+    "province": null,
+    "district": "Sapillica",
+    "issued_at": "2026-11-26T18:25:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-preliminar-n-1176-26-11-2026-coen-indeci-1825-horas-lluvias-intensas-en-el-distrito-de-sapillica-piura/"
+  },
+  {
+    "source": "indeci",
+    "hazard": "Vientos Fuertes",
+    "timing": "occurred",
+    "department": "Huancavelica",
+    "province": null,
+    "district": "Vilca",
+    "issued_at": "2026-11-26T18:17:00",
+    "url": "https://portal.indeci.gob.pe/emergencias/reporte-preliminar-n-1169-25-11-2026-coen-indeci-0310-horas-vientos-fuertes-en-el-distrito-de-vilca-huancavelica/"
+  },
+  {
+    "source": "cenepred",
+    "hazard": "Peligro geológico por deslizamiento en el Caserío Lorituas",
+    "timing": "forecast",
+    "department": "Cajamarca",
+    "province": "Contumazá",
+    "district": "Caserío Lorituas",
+    "issued_at": null,
+    "url": "https://sigrid.cenepred.gob.pe/sigridv3/mapa?id=47538&boletin=558"
+  }
+]

@@ -1,0 +1,154 @@
+-- PisquOC: esquema (specs/001-pisquoc-mvp/data-model.md)
+-- La tabla missions es un ESPEJO del programa onchain para la UI; status, montos y plazos
+-- los escribe solo la sincronización desde la cadena (lib/solana/sync.ts).
+
+create extension if not exists pgcrypto;
+
+create type kyc_status as enum ('none','pending','approved','rejected','simulated_approved');
+create type license_status as enum ('none','pending','verified','rejected');
+create type mission_type as enum ('quick_report','mapping');
+create type mission_status as enum (
+  'funding','available','in_flight','in_review','processing_ortho','in_review_ortho',
+  'paid','partial','funding_failed'
+);
+create type mission_part as enum ('single','raw','ortho');
+create type review_status as enum ('pending','approved','auto_approved','rejected');
+create type file_kind as enum ('photo','video','raw_image','ortho_image','report');
+create type event_type as enum (
+  'donation','take','delivery','approval','auto_approval','rejection','expiry','refund',
+  'reassignment','excess_refund','withdrawal_simulated'
+);
+create type event_status as enum ('pending','sending','confirmed','failed','offchain');
+create type alert_source as enum ('senamhi','indeci','cenepred');
+create type alert_timing as enum ('forecast','occurred');
+
+create table profiles (
+  id uuid primary key default gen_random_uuid(),
+  pollar_user_id text unique not null,
+  display_name text,
+  email text,
+  solana_address text not null,
+  kyc_status kyc_status not null default 'none',
+  license_status license_status not null default 'none',
+  license_file_path text,
+  is_admin boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table alerts (
+  id uuid primary key default gen_random_uuid(),
+  source alert_source not null,
+  hazard text not null,
+  timing alert_timing not null,
+  department text,
+  province text,
+  district text,
+  ubigeo text,
+  lat double precision,
+  lng double precision,
+  issued_at timestamptz,
+  fetched_at timestamptz not null default now(),
+  url text not null,
+  raw jsonb not null default '{}'::jsonb,
+  unique nulls not distinct (source, url, hazard, ubigeo)
+);
+
+create table missions (
+  id uuid primary key default gen_random_uuid(),
+  onchain_address text unique not null,
+  vault_address text not null,
+  creator_id uuid not null references profiles(id),
+  type mission_type not null,
+  title text not null check (length(title) between 3 and 120),
+  description text not null default '' check (length(description) <= 4000),
+  area jsonb not null,
+  hectares numeric(10,2) not null check (hectares > 0),
+  altitude_m int check (altitude_m between 20 and 120),
+  overlap_front_pct int check (overlap_front_pct between 50 and 90),
+  overlap_side_pct int check (overlap_side_pct between 50 and 90),
+  goal_usdc bigint not null check (goal_usdc > 0),
+  requires_license boolean not null default false,
+  demo boolean not null default false,
+  alert_id uuid references alerts(id),
+  -- espejo de la cadena
+  status mission_status not null default 'funding',
+  pilot_id uuid references profiles(id),
+  current_part mission_part,
+  reject_count int not null default 0,
+  funded_usdc bigint not null default 0,
+  paid_usdc bigint not null default 0,
+  refunded_usdc bigint not null default 0,
+  funding_deadline timestamptz,
+  flight_deadline timestamptz,
+  ortho_deadline timestamptz,
+  review_deadline timestamptz,
+  synced_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint creator_is_not_pilot check (pilot_id is null or pilot_id <> creator_id),
+  constraint mapping_has_flight_params check (
+    type <> 'mapping' or (altitude_m is not null and overlap_front_pct is not null and overlap_side_pct is not null)
+  )
+);
+create index missions_status_idx on missions(status);
+
+create table deliveries (
+  id uuid primary key default gen_random_uuid(),
+  mission_id uuid not null references missions(id) on delete cascade,
+  pilot_id uuid not null references profiles(id),
+  part mission_part not null,
+  attempt int not null check (attempt in (1,2)),
+  note text not null default '',
+  manifest_sha256 text not null,
+  ortho_bounds jsonb,
+  ortho_captured_on date,
+  review_status review_status not null default 'pending',
+  reject_reason text,
+  submitted_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  -- Sin UNIQUE en attempt: un piloto nuevo (tras vencimiento o doble rechazo) empieza en 1.
+  -- El programa impone el máximo de un reenvío (reject_count).
+  constraint single_needs_note check (part <> 'single' or length(note) > 0),
+  constraint ortho_needs_bounds check (part <> 'ortho' or ortho_bounds is not null),
+  constraint rejected_needs_reason check (review_status <> 'rejected' or length(coalesce(reject_reason,'')) > 0)
+);
+
+create table delivery_files (
+  id uuid primary key default gen_random_uuid(),
+  delivery_id uuid not null references deliveries(id) on delete cascade,
+  kind file_kind not null,
+  storage_path text not null,
+  mime text not null,
+  size_bytes bigint not null check (size_bytes > 0),
+  sha256 text not null check (length(sha256) = 64)
+);
+
+create table mission_events (
+  id uuid primary key default gen_random_uuid(),
+  mission_id uuid not null references missions(id) on delete cascade,
+  type event_type not null,
+  instruction text,
+  actor_id uuid references profiles(id),               -- NULL = sistema o cranker externo
+  amount_usdc bigint,
+  related_event_id uuid references mission_events(id),
+  payload jsonb not null default '{}'::jsonb,
+  idempotency_key text unique not null,
+  status event_status not null default 'pending',
+  tx_signature text,
+  attempts int not null default 0,
+  last_error text,
+  created_at timestamptz not null default now(),
+  confirmed_at timestamptz
+);
+create index mission_events_mission_idx on mission_events(mission_id, created_at);
+create index mission_events_outbox_idx on mission_events(status) where status in ('pending','failed','sending');
+
+create table follows (
+  profile_id uuid not null references profiles(id) on delete cascade,
+  mission_id uuid not null references missions(id) on delete cascade,
+  primary key (profile_id, mission_id)
+);
+
+create or replace function touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
+begin new.updated_at = now(); return new; end $$;
+create trigger missions_touch before update on missions for each row execute function touch_updated_at();

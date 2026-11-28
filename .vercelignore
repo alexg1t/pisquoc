@@ -1,0 +1,12 @@
+anchor/
+.claude/
+.specify/
+specs/
+docs/
+supabase/migrations/
+supabase/setup.sql
+scripts/
+tests/
+.mcp.json
+skills-lock.json
+*.log

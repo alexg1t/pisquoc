@@ -1,0 +1,21 @@
+[toolchain]
+package_manager = "yarn"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+pisquoc_escrow = "TLapaKt4y8UceChjqdrcSjruB13jA7feSqnN5MaBbxw"
+
+[programs.devnet]
+pisquoc_escrow = "TLapaKt4y8UceChjqdrcSjruB13jA7feSqnN5MaBbxw"
+
+# Los tests son LiteSVM en Rust (cargo test): no levantan validador ni despliegan.
+# Deploy a devnet: anchor deploy --provider.cluster devnet
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test"

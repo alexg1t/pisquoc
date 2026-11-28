@@ -96,7 +96,7 @@ Reglas:
 - **[usuario]** Aprueba quien creó la misión.
 - **[mi decisión]** Si el creador no responde en 72 h, la entrega se aprueba sola.
 - **[mi decisión]** El creador solo puede rechazar dando un motivo. El piloto reenvía una vez. Si hay un segundo rechazo, la misión vuelve a `disponible` y el piloto no cobra esa parte.
-- **[usuario]** El ortomosaico se entrega después de las crudas. **[mi decisión]** Plazo de 48 h desde que se entregan las crudas. Si no llega, el piloto se queda con la parte 1 y la parte 2 vuelve al fondo de la misión.
+- **[usuario]** El ortomosaico se entrega después de las crudas. **[mi decisión]** Plazo de 48 h desde que se **aprueban** las crudas. (Cambio tras /speckit-analyze: el piloto solo puede subir el ortomosaico después de la aprobación, así que si el plazo empezara en la entrega podría vencer antes de que pudiera entregarlo.) Si no llega, el piloto se queda con la parte 1 y la parte 2 vuelve al fondo de la misión.
 - **[mi decisión]** Un piloto solo puede tomar la misión cuando la meta está completa. El creador puede donar a su propia misión para que salga antes.
 - **[mi decisión]** Si la meta no se alcanza en 7 días, el donante elige entre reembolso o pasar el dinero a otra misión de la misma zona.
 
@@ -114,7 +114,7 @@ Reglas:
 - **[mi decisión]** La plataforma solo sugiere misiones, nunca las crea sola. Una persona siempre las crea.
 - Respaldo para la demo: alertas reales ya leídas y guardadas, por si una fuente cae en vivo.
 
-## 6. Dinero (enfoque A, elegido)
+## 6. Dinero (enfoque A; **reemplazado por §9c**, que pone los fondos en el escrow onchain)
 
 - Las donaciones entran por Pollar (tarjeta, QR local o wallet) a una **wallet tesorería de la plataforma**.
 - Supabase lleva el saldo asignado a cada misión: donaciones, partes pagadas, reembolsos.
@@ -124,7 +124,7 @@ Reglas:
 - **[mi decisión]** Sello opcional de "licencia verificada" en el perfil del piloto: sube una foto de su licencia y la plataforma la revisa a mano. Una misión puede exigir el sello. Prioridad baja.
 - Limitación asumida: el dinero queda en custodia de la plataforma. Se explica en el pitch, y B (escrow) es la mejora.
 
-## 7. Prueba onchain
+## 7. Prueba onchain (**reemplazado por §9c**: ya no hay memos; la prueba es el programa)
 
 Cada evento importante se escribe en Solana devnet con el programa SPL Memo, firmado por la wallet de la plataforma:
 
@@ -164,7 +164,73 @@ Social: el donante "sigue" sus misiones y ve su resultado en un feed simple.
 | Plazos de 12/48/72 h y 7 días | `pg_cron` en Supabase, cada minuto (el cron de Vercel Hobby solo corre una vez al día) |
 | Lectura de alertas con Firecrawl | Supabase Edge Function programada con `pg_cron` |
 | Clave de la wallet tesorería y API keys | Solo en el servidor: env de Vercel o secrets de Supabase. Si Pollar custodia la tesorería, preferir esa opción. |
-| Memos y transferencias | Solana devnet (RPC público o Helius gratis) |
+| Programa `pisquoc_escrow` e instrucciones | Solana devnet (RPC público o Helius gratis), ver §9c |
+
+## 9c. Cambio 2026-11-27: programa onchain obligatorio ([usuario] opción 1, devnet)
+
+La hackathon exige un smart contract o Program Address. Por eso el escrow pasa de ser una mejora
+(enfoque B) a ser el núcleo. **[usuario]** Se elige la opción 1, escrow con operador, desplegado en
+devnet. Se descartan la opción 2 (registro sin escrow: el dinero seguiría en custodia) y la opción 3
+(wallets externas: rompe el "cero cripto" y deja de usar Pollar).
+
+**Restricción:** las wallets gestionadas de Pollar solo hacen `sendPayment`. No firman
+instrucciones de programas propios. El servidor actúa como **operador**: verifica la sesión
+Pollar del usuario y firma la instrucción en su nombre.
+
+**Programa Anchor `pisquoc_escrow`** (Anchor 1.0.1). Se construye, se testea con LiteSVM y se
+despliega en devnet desde WSL, en el workspace `anchor/` del repo. Solana Playground queda de
+respaldo.
+
+Cuentas:
+- `Config` PDA `["config"]`: `admin`, `operator` y `usdc_mint`.
+- `Mission` PDA `["mission", mission_id(16 bytes)]`: `creator`, `kind` (QuickReport o Mapping),
+  `goal`, `funded`, `paid`, `refunded`, `status`, `pilot`, `part`, `reject_count`, los cuatro
+  plazos (`*_deadline`, i64), las cuatro duraciones (segundos), `raw_hash`, `final_hash` (32 bytes) y
+  los bumps.
+- `vault`: token account PDA `["vault", mission]` con autoridad = la PDA de la misión.
+- `Donation` PDA `["donation", mission, donation_id(16 bytes)]`: `donor` (wallet a la que se
+  reembolsa), `amount`, `settled`. Las seeds hacen que una donación no se pueda registrar dos
+  veces.
+
+Instrucciones:
+
+| Instrucción | Firma | Qué garantiza el programa |
+|---|---|---|
+| `initialize` | admin | Fija `operator` y `usdc_mint` |
+| `create_mission` | operador | Crea la misión y su bóveda. Guarda las duraciones de los plazos |
+| `deposit` | operador | Mueve USDC de la cuenta del operador a la bóveda y crea `Donation`. Monto ≤ lo que falta. Si `funded == goal`, la misión pasa a `Available` |
+| `take` | operador | Solo desde `Available` y con `pilot ≠ creator`. Fija el plazo de vuelo |
+| `submit_delivery(part, hash)` | operador | Solo dentro del plazo. Guarda el hash. Fija el plazo de revisión |
+| `approve` | operador | Transfiere de la bóveda **solo al piloto asignado**, por el 100 % o el 50 % según la parte. El cambio de estado y el pago son atómicos. Al aprobar las crudas, fija el plazo del ortomosaico |
+| `reject` | operador | Primer rechazo: vuelve a vuelo o a procesando. Segundo rechazo: `Available` (o `Partial` si era el ortomosaico) |
+| `crank_expire` | **cualquiera** | Con el `Clock`: vencimiento de meta → `FundingFailed`; vencimiento de vuelo → `Available`; vencimiento de ortomosaico → `Partial` |
+| `crank_auto_approve` | **cualquiera** | Con el `Clock`: si pasó el plazo de revisión, paga al piloto igual que `approve` |
+| `refund(donation)` | **cualquiera** | Solo en `FundingFailed` o `Partial`. Paga al `donor` registrado su parte proporcional de lo retenido. Marca `settled` |
+| `reassign(donation, target)` | operador | Mueve la parte proporcional de bóveda a bóveda y crea `Donation` en la misión destino (prioridad baja) |
+
+**Pitch:** "la plataforma no puede quedarse con el dinero". El dinero solo sale hacia el piloto
+asignado o de vuelta a cada donante. Los plazos los impone el `Clock` de Solana y cualquiera puede
+ejecutarlos.
+
+**Confianza que queda en el operador** (se explica en el pitch): que la aprobación del creador y la
+asignación del piloto sean las reales. Mejora futura: quien tenga una wallet externa firma
+directamente.
+
+**Cambios que esto produce en el resto del diseño:**
+- Las donaciones siguen el camino donante → `sendPayment` a la cuenta del operador → `deposit` a la
+  bóveda, enseguida. (Se descartó enviar directo a la bóveda: el programa no tendría cómo
+  registrar ese depósito sin contarlo dos veces.)
+- Los **memos se eliminan**. La prueba son las cuentas del programa, los eventos (`emit!`) y las
+  firmas de cada instrucción.
+- La **máquina de estados vive en el programa**. Supabase solo refleja el estado leído de la
+  cadena para la UI. La máquina de TypeScript se elimina, y los tests de estados pasan a ser tests
+  del programa con LiteSVM.
+- **Reloj de demo:** el `Clock` de devnet no se puede adelantar. Las misiones de demo se crean con
+  duraciones cortas (por ejemplo, 12 h → 2 min) y la UI las marca como "demo". `advance-clock` se
+  elimina.
+- El fiat simulado se deposita desde el fondo del operador, y su `Donation.donor` es el operador.
+- pg_cron llama cada minuto a un endpoint que ejecuta `crank_*` sobre las misiones vencidas. Como
+  son permissionless, también las puede ejecutar cualquier otra persona.
 
 ## 10. Guion de la demo (propuesta)
 
