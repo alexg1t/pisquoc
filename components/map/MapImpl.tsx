@@ -17,6 +17,8 @@ import {
 } from "react-leaflet";
 import type { Alert, Mission } from "@/lib/missions/types";
 import { STATUS_LABEL } from "@/lib/missions/labels";
+import { useT } from "@/lib/i18n";
+import type { Key } from "@/lib/i18n/en";
 
 const PERU_CENTER: [number, number] = [-9.19, -75.02];
 // Todos los mapas se quedan en Perú: no se sale del país ni se aleja el zoom más allá.
@@ -50,12 +52,13 @@ function FitTo({ polygon }: { polygon?: GeoJSON.Polygon }) {
 }
 
 function Base({ satellite = false }: { satellite?: boolean }) {
+  const { t } = useT();
   return (
     <LayersControl position="topright">
-      <LayersControl.BaseLayer checked={!satellite} name="Mapa">
+      <LayersControl.BaseLayer checked={!satellite} name={t("Mapa")}>
         <TileLayer url={OSM} attribution="&copy; OpenStreetMap" />
       </LayersControl.BaseLayer>
-      <LayersControl.BaseLayer checked={satellite} name="Satélite">
+      <LayersControl.BaseLayer checked={satellite} name={t("Satélite")}>
         <TileLayer url={ESRI} attribution="Imagery &copy; Esri" maxZoom={19} />
       </LayersControl.BaseLayer>
     </LayersControl>
@@ -66,8 +69,9 @@ function Base({ satellite = false }: { satellite?: boolean }) {
  * Alertas oficiales (posición aproximada: centro de la provincia o del departamento).
  * Mientras se dibuja un área no reciben clics, así el clic llega a la herramienta de dibujo.
  */
-function AlertMarkers({ alerts, onAlert, actionLabel }: { alerts: Alert[]; onAlert?: (a: Alert) => void; actionLabel: string }) {
+function AlertMarkers({ alerts, onAlert, actionLabel }: { alerts: Alert[]; onAlert?: (a: Alert) => void; actionLabel: Key }) {
   const map = useMap();
+  const { t } = useT();
   const [drawing, setDrawing] = useState(false);
   useEffect(() => {
     const on = () => setDrawing(true);
@@ -100,7 +104,7 @@ function AlertMarkers({ alerts, onAlert, actionLabel }: { alerts: Alert[]; onAle
               <br />
               {onAlert && (
                 <button type="button" className="mt-1 underline" onClick={() => onAlert(a)}>
-                  {actionLabel}
+                  {t(actionLabel)}
                 </button>
               )}
             </Popup>
@@ -122,6 +126,7 @@ export function MissionsMap({
   onAlert?: (a: Alert) => void;
   height?: number;
 }) {
+  const { t } = useT();
   return (
     <MapContainer center={PERU_CENTER} zoom={5} style={{ height }} scrollWheelZoom {...PERU}>
       <Base />
@@ -130,9 +135,9 @@ export function MissionsMap({
           <Popup>
             <strong>{m.title}</strong>
             <br />
-            {STATUS_LABEL[m.status]}
+            {STATUS_LABEL[m.status] ? t(STATUS_LABEL[m.status]) : m.status}
             <br />
-            <a href={`/missions/${m.id}`}>Ver misión →</a>
+            <a href={`/missions/${m.id}`}>{t("Ver misión →")}</a>
           </Popup>
         </CircleMarker>
       ))}
@@ -143,12 +148,13 @@ export function MissionsMap({
 
 function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onChange: (p: GeoJSON.Polygon | null) => void }) {
   const map = useMap();
+  const { lang } = useT();
   const layerRef = useRef<L.Layer | null>(null);
   // Último polígono que salió de este mapa: si `value` es otro, vino de fuera (una alerta) y reemplaza al dibujado.
   const emittedRef = useRef<GeoJSON.Polygon | null>(null);
   useEffect(() => {
     map.pm.addControls({ position: "topleft", drawPolygon: true, editMode: true, removalMode: true, drawMarker: false, drawCircleMarker: false, drawPolyline: false, drawRectangle: true, drawCircle: false, drawText: false, cutPolygon: false, rotateMode: false, dragMode: true });
-    map.pm.setLang("es");
+    map.pm.setLang(lang);
     const emit = (layer: L.Layer) => {
       const gj = (layer as L.Polygon).toGeoJSON() as GeoJSON.Feature<GeoJSON.Polygon>;
       emittedRef.current = gj.geometry;
@@ -172,7 +178,7 @@ function DrawControl({ value, onChange }: { value: GeoJSON.Polygon | null; onCha
       map.off("pm:remove", onRemove);
       map.pm.removeControls();
     };
-  }, [map, onChange]);
+  }, [map, onChange, lang]);
 
   // Polígono que llega de fuera (prellenado desde una alerta): reemplaza al dibujado.
   useEffect(() => {
@@ -253,6 +259,7 @@ export function OrthoCompareMap({
   bounds: { north: number; south: number; east: number; west: number };
   capturedOn: string | null;
 }) {
+  const { t } = useT();
   const [split, setSplit] = useState(50);
   const [wayback, setWayback] = useState<{ url: string; date: string } | null>(null);
 
@@ -281,16 +288,16 @@ export function OrthoCompareMap({
         </MapContainer>
         <div className="pointer-events-none absolute inset-y-0 z-[1000] w-0.5 bg-white shadow" style={{ left: `${split}%` }} aria-hidden />
         <span className="absolute bottom-2 left-2 z-[1000] rounded bg-black/70 px-2 py-1 text-xs text-white">
-          Satélite {wayback ? `(${wayback.date})` : "(fecha según Esri)"}
+          {t("Satélite")} {wayback ? `(${wayback.date})` : t("(fecha según Esri)")}
         </span>
         <span className="absolute bottom-2 right-2 z-[1000] rounded bg-black/70 px-2 py-1 text-xs text-white">
-          Dron {capturedOn ? `(${capturedOn})` : ""}
+          {t("Dron")} {capturedOn ? `(${capturedOn})` : ""}
         </span>
       </div>
       <label className="flex items-center gap-3 text-sm">
-        <span className="shrink-0 text-muted-foreground">Satélite</span>
-        <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(Number(e.target.value))} className="w-full accent-[var(--primary)]" aria-label="Comparar satélite y dron" />
-        <span className="shrink-0 text-muted-foreground">Dron</span>
+        <span className="shrink-0 text-muted-foreground">{t("Satélite")}</span>
+        <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(Number(e.target.value))} className="w-full accent-[var(--primary)]" aria-label={t("Comparar satélite y dron")} />
+        <span className="shrink-0 text-muted-foreground">{t("Dron")}</span>
       </label>
     </div>
   );

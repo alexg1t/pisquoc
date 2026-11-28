@@ -14,11 +14,16 @@ import { q, usePublic } from "@/lib/missions/hooks";
 import { PART_LABEL } from "@/lib/missions/labels";
 import { activeDeadline, BONUS_OPEN, explorerAddress, publicFileUrl, type Delivery, type Mission, type MissionEvent } from "@/lib/missions/types";
 import { droneById, droneNames, usableDrones } from "@/lib/drones";
+import { useT } from "@/lib/i18n";
+import { translate, translateError, type Lang } from "@/lib/i18n/core";
 
 /** Descarga un archivo de la API; si la API responde con error, lo muestra en vez de bajar el JSON. */
-async function download(url: string, filename: string) {
+async function download(url: string, filename: string, lang: Lang) {
   const r = await fetch(url);
-  if (!r.ok) return void toast.error((await r.json().catch(() => null))?.error?.message ?? "No se pudo generar el plan");
+  if (!r.ok) {
+    const err = (await r.json().catch(() => null))?.error;
+    return void toast.error(err ? translateError(lang, err.message, err.code) : translate(lang, "No se pudo generar el plan"));
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(await r.blob());
   a.download = filename;
@@ -29,6 +34,7 @@ async function download(url: string, filename: string) {
 export default function MissionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const s = useSession();
+  const { t, lang } = useT();
   const [busy, setBusy] = useState(false);
   const [drone, setDrone] = useState("");
   const router = useRouter();
@@ -71,11 +77,11 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
   const pilotDrone = isPilot ? droneById(m.pilot_drone) : undefined;
 
   async function remove() {
-    if (!confirm("¿Borrar esta misión? No se puede deshacer.")) return;
+    if (!confirm(t("¿Borrar esta misión? No se puede deshacer."))) return;
     setBusy(true);
     try {
       await s.authFetch(`/api/missions/${id}`, { method: "DELETE" });
-      toast.success("Misión borrada");
+      toast.success(t("Misión borrada"));
       router.push("/me");
     } catch (e) {
       toast.error((e as Error).message);
@@ -103,13 +109,13 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
           <div className="flex flex-wrap items-center gap-3">
             <TypeBadge type={m.type} demo={m.demo} />
             <StatusBadge status={m.status} />
-            {m.requires_license && <span className="text-xs text-muted-foreground">Exige licencia verificada</span>}
-            <span className="text-xs text-muted-foreground">{m.allowed_drones ? `Drones: ${droneNames(m.allowed_drones)}` : "Cualquier dron"}</span>
+            {m.requires_license && <span className="text-xs text-muted-foreground">{t("Exige licencia verificada")}</span>}
+            <span className="text-xs text-muted-foreground">{m.allowed_drones ? `${t("Drones:")} ${droneNames(m.allowed_drones)}` : t("Cualquier dron")}</span>
           </div>
           <h1 className="font-display text-3xl leading-tight sm:text-4xl">{m.title}</h1>
           <p className="text-sm text-muted-foreground">
             {m.hectares} ha
-            {m.type === "mapping" && ` · altura ${m.altitude_m} m · traslape ${m.overlap_front_pct}/${m.overlap_side_pct} %`}
+            {m.type === "mapping" && ` · ${t("altura")} ${m.altitude_m} m · ${t("traslape")} ${m.overlap_front_pct}/${m.overlap_side_pct} %`}
           </p>
         </div>
 
@@ -125,35 +131,35 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
 
         {(deliveries.data ?? []).length > 0 && (
           <section className="space-y-3">
-            <h2 className="font-display text-xl">Entregas del piloto</h2>
+            <h2 className="font-display text-xl">{t("Entregas del piloto")}</h2>
             {(deliveries.data ?? []).map((d) => (
               <article key={d.id} className="space-y-2 rounded-xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                   <span className="font-medium capitalize">
-                    {PART_LABEL[d.part]} · intento {d.attempt}
+                    {PART_LABEL[d.part] ? t(PART_LABEL[d.part]) : d.part} · {t("intento")} {d.attempt}
                   </span>
-                  <span className="text-muted-foreground">{{ pending: "En revisión", approved: "Aprobada", auto_approved: "Aprobada automáticamente", rejected: "Rechazada" }[d.review_status]}</span>
+                  <span className="text-muted-foreground">{t(({ pending: "En revisión", approved: "Aprobada", auto_approved: "Aprobada automáticamente", rejected: "Rechazada" } as const)[d.review_status]!)}</span>
                 </div>
                 {d.note && <p className="text-sm">{d.note}</p>}
-                {d.reject_reason && <p className="text-sm text-rose-700">Motivo del rechazo: {d.reject_reason}</p>}
+                {d.reject_reason && <p className="text-sm text-rose-700">{t("Motivo del rechazo:")} {d.reject_reason}</p>}
                 <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {d.delivery_files?.map((f) => (
                     <li key={f.id}>
                       <a href={publicFileUrl(f.storage_path)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-border">
                         {f.mime.startsWith("image/") && f.mime !== "image/tiff" ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={publicFileUrl(f.storage_path)} alt={`Archivo ${f.kind}`} className="aspect-square w-full object-cover" loading="lazy" />
+                          <img src={publicFileUrl(f.storage_path)} alt={`${t("Archivo")} ${f.kind}`} className="aspect-square w-full object-cover" loading="lazy" />
                         ) : (
                           <span className="flex aspect-square items-center justify-center bg-muted text-xs">{f.kind}</span>
                         )}
                       </a>
                       <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground" title={f.sha256}>
-                        huella {f.sha256.slice(0, 10)}…
+                        {t("huella")} {f.sha256.slice(0, 10)}…
                       </p>
                     </li>
                   ))}
                 </ul>
-                <p className="font-mono text-[10px] text-muted-foreground">Manifiesto registrado onchain: {d.manifest_sha256}</p>
+                <p className="font-mono text-[10px] text-muted-foreground">{t("Manifiesto registrado onchain:")} {d.manifest_sha256}</p>
               </article>
             ))}
           </section>
@@ -174,72 +180,72 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
                 <DonateDialog m={m} mode="base" onDone={reload} defaultOpen />
                 {BigInt(m.funded_usdc) === 0n && (
                   <Button variant="ghost" size="sm" className="w-full text-rose-700" disabled={busy} onClick={remove}>
-                    Borrar misión (aún no pagada)
+                    {t("Borrar misión (aún no pagada)")}
                   </Button>
                 )}
               </>
             ) : (
-              <p className="rounded-lg bg-muted p-3 text-sm">Esperando que el creador pague el vuelo. Luego queda disponible para los pilotos.</p>
+              <p className="rounded-lg bg-muted p-3 text-sm">{t("Esperando que el creador pague el vuelo. Luego queda disponible para los pilotos.")}</p>
             ))}
           {canBonus && <DonateDialog m={m} mode="bonus" onDone={reload} />}
           {m.status === "funding_failed" && (
             <p className="rounded-lg bg-muted p-3 text-sm">
               {BigInt(m.funded_usdc) === 0n
-                ? "El creador no pagó el vuelo a tiempo. No se movió dinero."
-                : "Nadie tomó la misión a tiempo. Al creador se le devuelve su pago de inmediato; cada donante puede pasar su bono a otra misión cercana o se le devuelve solo."}
+                ? t("El creador no pagó el vuelo a tiempo. No se movió dinero.")
+                : t("Nadie tomó la misión a tiempo. Al creador se le devuelve su pago de inmediato; cada donante puede pasar su bono a otra misión cercana o se le devuelve solo.")}
             </p>
           )}
           {m.status === "partial" && (
             <p className="rounded-lg bg-muted p-3 text-sm">
-              El ortomosaico no llegó. El piloto cobró la primera parte; el resto vuelve al creador y a los donantes en proporción.
+              {t("El ortomosaico no llegó. El piloto cobró la primera parte; el resto vuelve al creador y a los donantes en proporción.")}
             </p>
           )}
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            <dt className="text-muted-foreground">Recibido</dt>
+            <dt className="text-muted-foreground">{t("Recibido")}</dt>
             <dd className="text-right"><Money v={m.funded_usdc} /></dd>
-            <dt className="text-muted-foreground">Pagado al piloto</dt>
+            <dt className="text-muted-foreground">{t("Pagado al piloto")}</dt>
             <dd className="text-right"><Money v={m.paid_usdc} /></dd>
-            <dt className="text-muted-foreground">Devuelto</dt>
+            <dt className="text-muted-foreground">{t("Devuelto")}</dt>
             <dd className="text-right"><Money v={m.refunded_usdc} /></dd>
-            <dt className="text-muted-foreground">En el depósito</dt>
+            <dt className="text-muted-foreground">{t("En el depósito")}</dt>
             <dd className="text-right"><Money v={retained} /></dd>
           </dl>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
             <a className="underline underline-offset-2" href={explorerAddress(m.onchain_address)} target="_blank" rel="noreferrer">
-              Ver la misión en el registro público
+              {t("Ver la misión en el registro público")}
             </a>
             <a className="underline underline-offset-2" href={explorerAddress(m.vault_address)} target="_blank" rel="noreferrer">
-              Ver el depósito
+              {t("Ver el depósito")}
             </a>
           </div>
         </section>
 
         <section className="flex flex-wrap gap-2">
           {s.profile && (
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => act(`/api/missions/${m.id}/follow`, "Ahora sigues esta misión")}>
-              Seguir misión
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => act(`/api/missions/${m.id}/follow`, t("Ahora sigues esta misión"))}>
+              {t("Seguir misión")}
             </Button>
           )}
           {m.type === "mapping" &&
             // El plan depende del dron con el que el piloto tomó la misión; los demás ven el KML del área.
             (pilotDrone?.app === "litchi" ? (
               <>
-                <Button size="sm" variant="outline" onClick={() => download(`/api/missions/${m.id}/plan?format=litchi`, `pisquoc-${m.id.slice(0, 8)}-litchi.csv`)}>
-                  Plan para Litchi (CSV)
+                <Button size="sm" variant="outline" onClick={() => download(`/api/missions/${m.id}/plan?format=litchi`, `pisquoc-${m.id.slice(0, 8)}-litchi.csv`, lang)}>
+                  {t("Plan para Litchi (CSV)")}
                 </Button>
                 <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/missions/${m.id}/plan`}>
-                  KML para Dronelink o a mano
+                  {t("KML para Dronelink o a mano")}
                 </a>
               </>
             ) : (
               <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/missions/${m.id}/plan`}>
-                {pilotDrone?.app === "pilot2" ? "KML para DJI Pilot 2" : "Descargar KML del área"}
+                {pilotDrone?.app === "pilot2" ? t("KML para DJI Pilot 2") : t("Descargar KML del área")}
               </a>
             ))}
           {m.status === "available" && isMember && (
             <>
               {usable.length > 1 && (
-                <select className="h-8 rounded-md border border-border bg-background px-2 text-sm" value={chosen} onChange={(e) => setDrone(e.target.value)} aria-label="Dron con el que vuelas">
+                <select className="h-8 rounded-md border border-border bg-background px-2 text-sm" value={chosen} onChange={(e) => setDrone(e.target.value)} aria-label={t("Dron con el que vuelas")}>
                   {usable.map((id) => (
                     <option key={id} value={id}>
                       {droneById(id)?.name ?? id}
@@ -247,14 +253,14 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
                   ))}
                 </select>
               )}
-              <Button size="sm" disabled={busy || takeBlocked} onClick={() => act(`/api/missions/${m.id}/take`, "Tomaste la misión: tu plazo empezó", chosen ? { drone: chosen } : {})}>
-                Tomar misión
+              <Button size="sm" disabled={busy || takeBlocked} onClick={() => act(`/api/missions/${m.id}/take`, t("Tomaste la misión: tu plazo empezó"), chosen ? { drone: chosen } : {})}>
+                {t("Tomar misión")}
               </Button>
               {takeBlocked && (
                 <p className="w-full text-xs text-muted-foreground">
-                  Necesitas uno de estos drones: {droneNames(m.allowed_drones!)}.{" "}
+                  {t("Necesitas uno de estos drones:")} {droneNames(m.allowed_drones!)}.{" "}
                   <Link href="/me" className="underline">
-                    Agrégalo en Mi panel
+                    {t("Agrégalo en Mi panel")}
                   </Link>
                 </p>
               )}
@@ -262,28 +268,28 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
           )}
           {isPilot && ["in_flight", "processing_ortho"].includes(m.status) && (
             <Link className={buttonVariants({ size: "sm" })} href="/me">
-              Subir entrega
+              {t("Subir entrega")}
             </Link>
           )}
           {isCreator && pendingReview && (
             <Link className={buttonVariants({ size: "sm" })} href={`/review/${pendingReview.id}`}>
-              Revisar entrega
+              {t("Revisar entrega")}
             </Link>
           )}
         </section>
 
         {expired && (
           <section className="rounded-xl border border-dashed border-border p-4 text-sm">
-            <p className="font-medium">El plazo venció</p>
+            <p className="font-medium">{t("El plazo venció")}</p>
             <p className="text-muted-foreground">
-              El sistema lo aplica solo en menos de un minuto. Cualquiera puede ejecutarlo también, sin depender de la plataforma:
+              {t("El sistema lo aplica solo en menos de un minuto. Cualquiera puede ejecutarlo también, sin depender de la plataforma:")}
             </p>
             <code className="mt-2 block overflow-x-auto rounded bg-muted p-2 text-xs">npx tsx scripts/crank.ts {m.id}</code>
           </section>
         )}
 
         <section className="space-y-3">
-          <h2 className="font-display text-xl">Línea de tiempo</h2>
+          <h2 className="font-display text-xl">{t("Línea de tiempo")}</h2>
           <Timeline events={evs} creatorId={m.creator_id} />
         </section>
       </aside>

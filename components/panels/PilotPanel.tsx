@@ -7,12 +7,14 @@ import { Countdown, Money, StatusBadge, TypeBadge } from "@/components/missions/
 import { DeliveryUploader } from "@/components/missions/DeliveryUploader";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/components/providers/session";
+import { useT } from "@/lib/i18n";
 import { q, usePublic } from "@/lib/missions/hooks";
 import { activeDeadline, bonusOf, type Mission } from "@/lib/missions/types";
 
 /** Pestaña "Pilotar": mis vuelos (con su entrega) y las misiones disponibles. */
 export function PilotPanel({ kycOk }: { kycOk: boolean }) {
   const s = useSession();
+  const { t } = useT();
   const [busy, setBusy] = useState<string | null>(null);
   const available = usePublic<Mission[]>(() => q().from("missions").select("*").eq("status", "available").order("created_at", { ascending: false }), [], 10_000);
   const mine = usePublic<Mission[]>(
@@ -25,7 +27,7 @@ export function PilotPanel({ kycOk }: { kycOk: boolean }) {
     setBusy(m.id);
     try {
       await s.authFetch(`/api/missions/${m.id}/take`, { method: "POST", json: {} });
-      toast.success("Misión tomada. Tu cuenta regresiva empezó.");
+      toast.success(t("Misión tomada. Tu cuenta regresiva empezó."));
       void available.reload();
       void mine.reload();
     } catch (e) {
@@ -38,8 +40,8 @@ export function PilotPanel({ kycOk }: { kycOk: boolean }) {
   return (
     <div className="space-y-10">
       <section className="space-y-4">
-        <h2 className="font-display text-2xl">Mis vuelos</h2>
-        {(mine.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">Aún no tienes misiones asignadas.</p>}
+        <h2 className="font-display text-2xl">{t("Mis vuelos")}</h2>
+        {(mine.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">{t("Aún no tienes misiones asignadas.")}</p>}
         {(mine.data ?? []).map((m) => {
           const dl = activeDeadline(m);
           const part = m.status === "processing_ortho" ? "ortho" : m.status === "in_flight" ? m.current_part : null;
@@ -59,8 +61,8 @@ export function PilotPanel({ kycOk }: { kycOk: boolean }) {
       </section>
 
       <section className="space-y-4">
-        <h2 className="font-display text-2xl">Misiones disponibles</h2>
-        {(available.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No hay misiones pagadas esperando piloto en este momento.</p>}
+        <h2 className="font-display text-2xl">{t("Misiones disponibles")}</h2>
+        {(available.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">{t("No hay misiones pagadas esperando piloto en este momento.")}</p>}
         <ul className="grid gap-4 sm:grid-cols-2">
           {(available.data ?? []).map((m) => (
             <li key={m.id} className="space-y-3 rounded-xl border border-border bg-card p-4">
@@ -69,12 +71,12 @@ export function PilotPanel({ kycOk }: { kycOk: boolean }) {
                 {m.title}
               </Link>
               <p className="text-sm text-muted-foreground">
-                {m.hectares} ha · base <Money v={m.goal_usdc} /> + bono <Money v={bonusOf(m)} />
-                {m.requires_license && " · exige licencia"}
+                {m.hectares} ha · {t("base")} <Money v={m.goal_usdc} /> + {t("bono")} <Money v={bonusOf(m)} />
+                {m.requires_license && ` · ${t("exige licencia")}`}
               </p>
               {m.take_deadline && <Countdown at={m.take_deadline} label="Quedan para tomarla" />}
               <Button disabled={!kycOk || busy === m.id} onClick={() => take(m)}>
-                {busy === m.id ? "Tomando…" : "Tomar misión"}
+                {busy === m.id ? t("Tomando…") : t("Tomar misión")}
               </Button>
             </li>
           ))}

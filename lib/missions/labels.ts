@@ -1,6 +1,7 @@
-// Etiquetas en español (FR-029, FR-036). Sin jerga cripto.
+// Etiquetas en español (FR-029, FR-036). Sin jerga cripto. Se traducen con t() (lib/i18n).
+import type { Key } from "@/lib/i18n/en";
 
-export const STATUS_LABEL: Record<string, string> = {
+export const STATUS_LABEL: Record<string, Key> = {
   funding: "Esperando el pago",
   available: "Disponible para pilotos",
   in_flight: "En vuelo",
@@ -24,9 +25,9 @@ export const STATUS_TONE: Record<string, string> = {
   funding_failed: "bg-rose-100 text-rose-900",
 };
 
-export const TYPE_LABEL: Record<string, string> = { quick_report: "Reporte rápido", mapping: "Mapeo" };
+export const TYPE_LABEL: Record<string, Key> = { quick_report: "Reporte rápido", mapping: "Mapeo" };
 
-export const EVENT_LABEL: Record<string, string> = {
+export const EVENT_LABEL: Record<string, Key> = {
   donation: "Bono para el piloto",
   base_payment: "Pago del vuelo por el creador",
   take: "Un piloto tomó la misión",
@@ -41,7 +42,7 @@ export const EVENT_LABEL: Record<string, string> = {
   withdrawal_simulated: "Retiro a Yape/BCP (simulado)",
 };
 
-export const EVENT_STATUS_LABEL: Record<string, string> = {
+export const EVENT_STATUS_LABEL: Record<string, Key> = {
   pending: "En proceso",
   sending: "En proceso",
   confirmed: "Verificado",
@@ -49,4 +50,4 @@ export const EVENT_STATUS_LABEL: Record<string, string> = {
   offchain: "Registrado",
 };
 
-export const PART_LABEL: Record<string, string> = { single: "entrega", raw: "imágenes crudas", ortho: "ortomosaico" };
+export const PART_LABEL: Record<string, Key> = { single: "entrega", raw: "imágenes crudas", ortho: "ortomosaico" };

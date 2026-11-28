@@ -1,3 +1,4 @@
+import type { Key } from "@/lib/i18n/en";
 // Tipos de lectura pública (cliente). Montos en string de unidades base.
 export type Mission = {
   id: string;
@@ -95,7 +96,7 @@ export type Alert = {
 export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 export const explorerAddress = (a: string) => `https://explorer.solana.com/address/${a}?cluster=devnet`;
 
-export function activeDeadline(m: Mission): { label: string; at: string } | null {
+export function activeDeadline(m: Mission): { label: Key; at: string } | null {
   switch (m.status) {
     case "funding":
       return m.funding_deadline ? { label: "Plazo para el pago del creador", at: m.funding_deadline } : null;

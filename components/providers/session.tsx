@@ -3,6 +3,8 @@
 import { PollarProvider, usePollar } from "@pollar/react";
 import "@pollar/react/styles.css";
 import { toast } from "sonner";
+import { useT } from "@/lib/i18n";
+import { translateError } from "@/lib/i18n/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type Profile = {
@@ -67,6 +69,7 @@ type PollarBridge = {
 };
 
 function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge | null }) {
+  const { lang } = useT();
   const demoUser = useSyncExternalStore(subscribeDemo, readDemo, () => null);
   const setDemoUser = (u: string | null) => {
     if (u) localStorage.setItem(DEMO_KEY, u);
@@ -95,10 +98,10 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       const res = await fetch(url, { ...init, headers, body });
       if (res.status === 204) return undefined as never;
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message ?? "Algo salió mal");
+      if (!res.ok) throw new Error(translateError(lang, data?.error?.message, data?.error?.code));
       return data;
     },
-    [demoUser, pollar],
+    [demoUser, pollar, lang],
   );
 
   const refresh = useCallback(async () => setNonce((n) => n + 1), []);
@@ -150,6 +153,7 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
 
 function PollarBridgeProvider({ children }: { children: ReactNode }) {
   const p = usePollar();
+  const { t } = useT();
   const [token, setToken] = useState<string | null>(null);
   const client = p.getClient();
 
@@ -175,10 +179,10 @@ function PollarBridgeProvider({ children }: { children: ReactNode }) {
       sendPayment: async ({ destination, amount, mint }) => {
         const out = await client.sendPayment({ chain: "SOLANA", destination, amount, mint });
         if (out.status === "success" || out.status === "pending") return out.hash;
-        throw new Error(out.status === "error" ? "El pago no se pudo completar" : "El pago requiere confirmación adicional");
+        throw new Error(out.status === "error" ? t("El pago no se pudo completar") : t("El pago requiere confirmación adicional"));
       },
     }),
-    [token, address, p.openLoginModal, p.openWalletBalanceModal, client],
+    [token, address, p.openLoginModal, p.openWalletBalanceModal, client, t],
   );
   return <Core pollar={bridge}>{children}</Core>;
 }
