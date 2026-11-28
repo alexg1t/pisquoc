@@ -6,16 +6,23 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/components/providers/session";
 
 type Pending = { id: string; display_name: string; email: string | null; kyc_status: string; license_status: string; license_url: string | null };
+type User = { id: string; display_name: string | null; email: string | null; role: "creator" | "member" | null };
 
 export default function AdminPage() {
   const s = useSession();
   const [pending, setPending] = useState<Pending[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!s.profile?.is_admin) return;
     try {
-      setPending((await s.authFetch<{ profiles: Pending[] }>("/api/admin/pending")).profiles);
+      const [p, u] = await Promise.all([
+        s.authFetch<{ profiles: Pending[] }>("/api/admin/pending"),
+        s.authFetch<{ profiles: User[] }>("/api/admin/profiles"),
+      ]);
+      setPending(p.profiles);
+      setUsers(u.profiles);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -88,6 +95,31 @@ export default function AdminPage() {
                   </>
                 )}
               </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="space-y-3">
+        <h2 className="font-display text-2xl">Usuarios</h2>
+        <ul className="space-y-2">
+          {users.map((u) => (
+            <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-sm">
+              <span>
+                {u.display_name ?? "Sin nombre"} {u.email && <span className="text-muted-foreground">· {u.email}</span>}
+              </span>
+              <label className="flex items-center gap-2">
+                <span className="text-muted-foreground">Rol</span>
+                <select
+                  className="rounded-md border border-border bg-background px-2 py-1"
+                  value={u.role ?? ""}
+                  disabled={busy}
+                  onChange={(e) => post(`/api/admin/profiles/${u.id}`, { role: e.target.value }, "Rol actualizado")}
+                >
+                  <option value="" disabled>Sin elegir</option>
+                  <option value="creator">Creador</option>
+                  <option value="member">Miembro</option>
+                </select>
+              </label>
             </li>
           ))}
         </ul>
