@@ -106,7 +106,9 @@ En Vercel `DEMO_LOGIN`, `NEXT_PUBLIC_DEMO_LOGIN` y `DEMO_FIAT_SIMULATED` están 
 simulados. Cada tester entra con "Iniciar sesión" (email o Google). Pollar usa una clave `pub_test`, así que la wallet
 es real pero en devnet.
 
-1. Cargar USDC de prueba en la wallet: [faucet.circle.com](https://faucet.circle.com), red Solana Devnet.
+1. Cargar la wallet: USDC de prueba en [faucet.circle.com](https://faucet.circle.com) (red Solana Devnet) y SOL para la
+   comisión en [faucet.solana.com](https://faucet.solana.com). Pollar no paga comisiones en Solana: la app de Pollar solo
+   tiene una wallet de Stellar.
 2. El admin es quien esté en `ADMIN_POLLAR_IDS` (el `pollar_user_id` de `profiles`). Aprueba KYC y licencias.
 3. Se necesitan al menos tres cuentas: una creadora, una que vuela y una que suma el bono.
 

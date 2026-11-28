@@ -97,9 +97,12 @@ export function DonateDialog({ m, onDone, mode, defaultOpen = false }: { m: Miss
             <p className="text-xs text-muted-foreground">
               {s.fiatSimulated
                 ? "Yape, Plin y tarjeta están simulados: el proveedor de pagos aún no opera en Perú. El depósito en el programa sí es real (red de pruebas)."
-                : <>Red de pruebas (devnet): pagas con USDC de prueba de tu wallet. Consíguelo gratis en{" "}
+                : <>Red de pruebas (devnet): pagas con USDC de prueba de tu wallet (<span className="break-all font-mono">{s.profile.solana_address}</span>) y la comisión se paga en
+                    SOL. Consíguelos gratis en{" "}
                     <a className="underline underline-offset-2" href="https://faucet.circle.com" target="_blank" rel="noreferrer">faucet.circle.com</a>{" "}
-                    (red Solana Devnet).</>}
+                    (USDC, red Solana Devnet) y{" "}
+                    <a className="underline underline-offset-2" href="https://faucet.solana.com" target="_blank" rel="noreferrer">faucet.solana.com</a>{" "}
+                    (SOL, Devnet).</>}
             </p>
           </div>
         )}
