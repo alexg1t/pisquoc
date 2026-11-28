@@ -34,7 +34,7 @@ errores del programa se traducen 1 a 1 (por ejemplo `ExceedsRemaining` → 409 `
 
 | Método y ruta | Body | Respuesta | Reglas |
 |---|---|---|---|
-| POST `/api/missions` | `{ type, title, description, area, goalUsdc, requiresLicense, altitudeM?, overlapFrontPct?, overlapSidePct?, alertId?, demo? }` | `Mission` | Valida según data-model. Si `demo` es true, solo para admin, con duraciones de demo (`DEMO_DURATIONS` en env, por ejemplo `300,120,180,120` s). Encola y procesa `create_mission` |
+| POST `/api/missions` | `{ type, title, description, area, goalUsdc, requiresLicense, altitudeM?, overlapFrontPct?, overlapSidePct?, alertId?, demo? }` | `Mission` | Valida según data-model. Si `demo` es true, solo para admin, con duraciones de demo (`DEMO_DURATIONS` en env, por ejemplo `300,120,180,120,600,120` s). Encola y procesa `create_mission` |
 | GET `/api/missions/:id/kml` | — | KML | Solo en mapeo (FR-008) |
 | POST `/api/missions/:id/take` | — | `MissionEvent` | El servidor valida KYC, licencia (si se exige) y que el usuario no sea el creador. Encola `take(pilot = solana_address)`. Si el programa responde `InvalidState`, o si ya existe un evento `take` de otro usuario con la misma clave: 409 `MISSION_TAKEN` |
 | POST `/api/missions/:id/follow` | — | 204 | |
