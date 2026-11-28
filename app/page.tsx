@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { MissionsMap } from "@/components/map";
+import { ElNinoBanner, HowItWorks, ProblemSection, VerifiableSection } from "@/components/landing/LandingSections";
 import { PayBar, StatusBadge, TypeBadge } from "@/components/missions/bits";
 import { buttonVariants } from "@/components/ui/button";
 import { q, usePublic } from "@/lib/missions/hooks";
@@ -28,6 +29,7 @@ export default function Home() {
 
   return (
     <div className="space-y-10">
+      <ElNinoBanner />
       <section className="grid gap-6 md:grid-cols-[1.1fr_1fr] md:items-end">
         <div className="space-y-4">
           <p className="text-sm font-medium uppercase tracking-widest text-primary">{t("Gestión del riesgo de desastres · Perú")}</p>
@@ -59,6 +61,10 @@ export default function Home() {
           ))}
         </dl>
       </section>
+
+      <ProblemSection />
+      <HowItWorks />
+      <VerifiableSection missions={missions.data} />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">

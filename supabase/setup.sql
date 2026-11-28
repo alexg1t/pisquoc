@@ -1,4 +1,4 @@
--- PisquOC: setup completo (migraciones 0001 a 0010 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
+-- PisquOC: setup completo (migraciones 0001 a 0011 en su estado final). Sin secretos. Ejecutar una vez en el SQL Editor,
 -- en lugar de las migraciones, nunca además de ellas. Luego: npx tsx scripts/set-cron-config.mts <url de la app>.
 
 -- PisquOC: esquema (specs/001-pisquoc-mvp/data-model.md)
@@ -309,3 +309,28 @@ alter table missions add column allowed_drones text[], add column pilot_drone te
 
 -- 0010_takeoff_points.sql
 alter table missions add column takeoff_points jsonb not null default '[]';
+
+-- 0011_climate_status.sql
+create table climate_status (
+  number text primary key,              -- '20-2026'
+  issued_on date not null,
+  status text not null,                 -- 'Alerta de El Niño Costero'
+  summary_es text not null,
+  summary_en text not null,
+  next_on date,
+  url text not null,
+  checked_at timestamptz not null default now()
+);
+create index climate_status_issued_on on climate_status (issued_on desc);
+
+alter table climate_status enable row level security;
+create policy "lectura publica" on climate_status for select to anon, authenticated using (true);
+grant select on climate_status to anon, authenticated;
+
+-- Semilla: para que la franja nunca salga vacía antes de la primera lectura.
+insert into climate_status (number, issued_on, status, summary_es, summary_en, next_on, url) values (
+  '20-2026', '2026-11-13', 'Alerta de El Niño Costero',
+  'El Niño costero continuaría hasta inicios de invierno de 2027 con magnitud extraordinaria hasta febrero de 2027, esperándose lluvias por encima de lo normal hasta enero de 2027.',
+  'Coastal El Niño would continue until early winter of 2027 with extraordinary magnitude until February 2027, with above-normal rainfall expected until January 2027.',
+  '2026-11-30', 'https://enfen.imarpe.gob.pe/comunicados/'
+) on conflict (number) do nothing;
