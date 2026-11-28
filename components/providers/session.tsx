@@ -2,6 +2,9 @@
 
 import { PollarProvider, usePollar } from "@pollar/react";
 import "@pollar/react/styles.css";
+import { toast } from "sonner";
+import { useT } from "@/lib/i18n";
+import { translateError } from "@/lib/i18n/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type Profile = {
@@ -12,6 +15,7 @@ export type Profile = {
   license_status: string;
   is_admin: boolean;
   role: "creator" | "member" | null;
+  drones: string[];
 };
 
 type Session = {
@@ -20,6 +24,8 @@ type Session = {
   mode: "pollar" | "demo" | null;
   pollarAvailable: boolean;
   demoAvailable: boolean;
+  /** Yape/Plin, tarjeta y retiro a soles simulados (solo demo). */
+  fiatSimulated: boolean;
   /** fetch con la identidad del usuario (Pollar o demo). Lanza Error con el mensaje del servidor. */
   authFetch: <T = unknown>(url: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
   loginPollar: () => void;
@@ -27,6 +33,8 @@ type Session = {
   logout: () => void;
   refresh: () => Promise<void>;
   sendPayment: ((p: { destination: string; amount: string; mint: string }) => Promise<string>) | null;
+  /** Modal de saldo de Pollar (SOL y tokens de la wallet). Solo con sesión de Pollar. */
+  openBalance: (() => void) | null;
 };
 
 const Ctx = createContext<Session | null>(null);
@@ -49,6 +57,7 @@ const subscribeDemo = (cb: () => void) => {
 const readDemo = () => localStorage.getItem(DEMO_KEY);
 const PUBLISHABLE = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
 const DEMO = process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
+const FIAT_SIM = process.env.NEXT_PUBLIC_DEMO_FIAT_SIMULATED === "true";
 
 type PollarBridge = {
   token: string | null;
@@ -56,9 +65,11 @@ type PollarBridge = {
   open: () => void;
   logout: () => void;
   sendPayment: Session["sendPayment"];
+  openBalance: () => void;
 };
 
 function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge | null }) {
+  const { lang } = useT();
   const demoUser = useSyncExternalStore(subscribeDemo, readDemo, () => null);
   const setDemoUser = (u: string | null) => {
     if (u) localStorage.setItem(DEMO_KEY, u);
@@ -87,10 +98,10 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       const res = await fetch(url, { ...init, headers, body });
       if (res.status === 204) return undefined as never;
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message ?? "Algo salió mal");
+      if (!res.ok) throw new Error(translateError(lang, data?.error?.message, data?.error?.code));
       return data;
     },
-    [demoUser, pollar],
+    [demoUser, pollar, lang],
   );
 
   const refresh = useCallback(async () => setNonce((n) => n + 1), []);
@@ -98,7 +109,12 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
   useEffect(() => {
     let alive = true;
     const load = mode
-      ? authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} }).then((r) => r.profile).catch(() => null)
+      ? authFetch<{ profile: Profile }>("/api/session", { method: "POST", json: {} })
+          .then((r) => r.profile)
+          .catch((e: Error) => {
+            toast.error(e.message, { id: "session" });
+            return null;
+          })
       : Promise.resolve(null);
     void load.then((p) => {
       if (!alive) return;
@@ -117,6 +133,7 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       mode,
       pollarAvailable: !!pollar,
       demoAvailable: DEMO,
+      fiatSimulated: FIAT_SIM,
       authFetch,
       loginPollar: () => pollar?.open(),
       loginDemo: (u) => setDemoUser(u),
@@ -127,6 +144,7 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
       },
       refresh,
       sendPayment: mode === "pollar" ? pollar?.sendPayment ?? null : null,
+      openBalance: mode === "pollar" ? pollar?.openBalance ?? null : null,
     }),
     [profile, loading, mode, pollar, authFetch, refresh],
   );
@@ -135,6 +153,7 @@ function Core({ children, pollar }: { children: ReactNode; pollar: PollarBridge 
 
 function PollarBridgeProvider({ children }: { children: ReactNode }) {
   const p = usePollar();
+  const { t } = useT();
   const [token, setToken] = useState<string | null>(null);
   const client = p.getClient();
 
@@ -147,20 +166,23 @@ function PollarBridgeProvider({ children }: { children: ReactNode }) {
     return client.onAuthStateChange(read);
   }, [client]);
 
-  const address = p.wallets.find((w) => w.chain === "SOLANA")?.address ?? null;
+  // `chain` es opcional en WalletInfo; sin él, una dirección base58 es la de Solana (la app solo usa SOLANA).
+  const solana = p.wallets.find((w) => w.chain === "SOLANA") ?? p.wallets.find((w) => !w.chain && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w.address));
+  const address = solana?.address ?? null;
   const bridge = useMemo<PollarBridge>(
     () => ({
       token,
       address,
       open: p.openLoginModal,
+      openBalance: p.openWalletBalanceModal,
       logout: () => void client.logout(),
       sendPayment: async ({ destination, amount, mint }) => {
         const out = await client.sendPayment({ chain: "SOLANA", destination, amount, mint });
         if (out.status === "success" || out.status === "pending") return out.hash;
-        throw new Error(out.status === "error" ? "El pago no se pudo completar" : "El pago requiere confirmación adicional");
+        throw new Error(out.status === "error" ? t("El pago no se pudo completar") : t("El pago requiere confirmación adicional"));
       },
     }),
-    [token, address, p.openLoginModal, client],
+    [token, address, p.openLoginModal, p.openWalletBalanceModal, client, t],
   );
   return <Core pollar={bridge}>{children}</Core>;
 }

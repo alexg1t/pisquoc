@@ -3,11 +3,13 @@ import { json, parseBody, route, ser, ApiError } from "@/lib/api/http";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/supabase/server";
 import { createEvent, keys } from "@/lib/ledger/events";
+import { flag } from "@/lib/env";
 
 const Body = z.object({ amountUsdc: z.string().regex(/^\d+$/), destination: z.enum(["yape", "bcp"]), missionId: z.string().uuid() });
 
 /** Retiro a soles SIMULADO (Pollar no tiene corredor PEN; research R1). Evento offchain. */
 export const POST = route(async (req: Request) => {
+  if (!flag("DEMO_FIAT_SIMULATED")) throw new ApiError(403, "DISABLED", "Retiro simulado deshabilitado");
   const user = await requireUser(req);
   const b = await parseBody(req, Body);
   const { data: m } = await db().from("missions").select("id").eq("id", b.missionId).eq("pilot_id", user.id).maybeSingle().throwOnError();

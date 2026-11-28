@@ -152,4 +152,5 @@
 }
 
 .font-display { font-family: var(--font-display), ui-serif, Georgia, serif; }
-.leaflet-container { font: inherit; border-radius: var(--radius); }
+/* isolate: los panes de Leaflet (z-index 400-1000) quedan dentro del mapa y no tapan los modales (Pollar, dialogs). */
+.leaflet-container { font: inherit; border-radius: var(--radius); isolation: isolate; }

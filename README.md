@@ -1,116 +1,143 @@
 # PisquOC
 
-**Misiones de dron para la gestión del riesgo de desastres en Perú, pagadas por quien las crea, con bonos de donantes y verificables onchain.**
+**Drone missions for disaster risk management in Peru: paid by whoever creates them, with bonuses from donors, and
+verifiable onchain.**
 
-*Pisqu* significa pájaro en quechua; *OC* viene de onchain. Una comunidad en riesgo, una ONG o cualquier persona publica
-una misión de vuelo: un reporte rápido después de un huaico o un mapeo preventivo antes de las lluvias. Los donantes la
-financian, un piloto la vuela y entrega imágenes u ortomosaicos, y cobra. **El dinero vive en un depósito en garantía de
-un programa en Solana: solo puede ir al piloto asignado o volver a quienes donaron.**
+[Live app](https://pisquoc.vercel.app) (devnet) · [Program on Solana Explorer](https://explorer.solana.com/address/TLapaKt4y8UceChjqdrcSjruB13jA7feSqnN5MaBbxw?cluster=devnet) ·
+[Leer en español](README.es.md)
 
-## Cómo funciona
+*Pisqu* means bird in Quechua; *OC* stands for onchain. A community at risk, a municipality or an NGO publishes a drone
+mission: a quick report after a mudslide (*huaico*), or a preventive mapping before the rainy season. The creator pays
+for the whole flight up front, other members can add a bonus for the pilot, a pilot flies it and delivers images or an
+orthomosaic, and gets paid. **The money sits in an escrow run by a Solana program: it can only go to the assigned
+pilot or back to whoever put it in.**
 
-1. **Misión.** Se dibuja el área en el mapa, se elige el tipo (reporte rápido o mapeo con plan de vuelo en KML) y la
-   meta. También se puede crear desde una alerta oficial (SENAMHI, INDECI, CENEPRED) que lee Firecrawl.
-2. **Donación.** Con la cuenta Pollar (sin cripto, fees patrocinados) o con Yape, Plin o tarjeta, que en esta demo están
-   **simulados**. Cada aporte se deposita en la bóveda PDA de la misión (`deposit`).
-3. **Vuelo.** Un piloto verificado toma la misión y tiene **12 h** para entregar. El hash de la entrega queda en la
-   cuenta de la misión.
-4. **Pago.** El creador aprueba y el programa paga al piloto en la misma instrucción. En el mapeo se paga 50 % por las
-   imágenes crudas y 50 % por el ortomosaico (48 h desde la aprobación). Si nadie revisa, a las **72 h** cualquiera puede
-   ejecutar la auto-aprobación.
-5. **Reglas que nadie puede saltarse.** Los vencimientos, la auto-aprobación y los reembolsos proporcionales son
-   instrucciones **permissionless** impuestas por el `Clock` de Solana.
+## How it works
 
-## Qué garantiza el programa (y qué no)
+1. **Mission.** The creator draws the area on a map that stays inside Peru, or starts from an official alert
+   (SENAMHI, INDECI, CENEPRED, read with Firecrawl) that prefills it. They pick the type (quick report or mapping with
+   altitude and overlaps) and the pilot payment. They can also:
+   - **limit the allowed drones** (DJI Air 2S, Matrice 4E, Matrice 350 RTK + P1) when their team needs a given image
+     quality. Each model shows its approximate ground resolution (cm/px) at the mission altitude;
+   - **suggest up to 3 safe takeoff points** with a note and a "Directions" link. The pilot decides.
+2. **Payment.** The creator pays the full flight with their Pollar account (email or Google login, embedded Solana
+   wallet, devnet USDC). The server verifies the transfer onchain and deposits it into the mission's PDA vault
+   (`deposit`). Other members can add bonuses the same way.
+3. **Flight.** A pilot with verified identity, and an allowed drone if the mission requires one, takes the mission
+   and has **12 h** to deliver. The flight plan follows the pilot's drone: a KML polygon for DJI Pilot 2 (Matrice), or
+   a Litchi CSV grid computed from the Air 2S camera, the altitude and the overlaps. The delivery hash is stored in the
+   mission account.
+4. **Payout.** The creator approves and the program pays the pilot in the same instruction. Mapping pays 50 % for the
+   raw images and 50 % for the orthomosaic, which then appears in a satellite-vs-drone comparison slider. If nobody
+   reviews within **72 h**, anyone can trigger the auto-approval.
+5. **Rules nobody can skip.** Deadlines, auto-approval and proportional refunds are **permissionless** instructions
+   enforced by Solana's `Clock`. If nobody takes a mission within 7 days it fails: the creator is refunded at once, and
+   each donor can move their bonus to a nearby mission or gets it back automatically after 72 h.
 
-| Garantiza | Depende del operador |
+The whole interface is available in Spanish and English (ES | EN switch in the header).
+
+## What the program guarantees (and what it doesn't)
+
+| Guaranteed onchain | Depends on the operator |
 |---|---|
-| Los fondos solo salen hacia el piloto asignado o hacia el donante registrado (`WrongPilot` / `WrongDonor`) | Que la aprobación del creador sea la real (firma el servidor en su nombre) |
-| Los montos: 100 % o 50/50, y el reembolso proporcional a lo retenido | Que el piloto asignado sea quien dice ser (identidad Pollar y KYC) |
-| Los plazos reales exactos (7 d / 12 h / 48 h / 72 h); las misiones demo van marcadas | |
-| Vencimientos y auto-aprobación ejecutables por cualquiera | |
+| Funds only leave to the assigned pilot or to the recorded donor (`WrongPilot` / `WrongDonor`) | That the creator's approval is genuine (the server signs on their behalf) |
+| Amounts: 100 % or 50/50, and refunds proportional to what was retained | That the assigned pilot is who they claim to be (Pollar identity and KYC) |
+| Exact real deadlines (7 d / 12 h / 48 h / 72 h); demo missions are labeled | That the pilot really owns the drone they declared |
+| Expiries and auto-approval can be executed by anyone | |
 
-Las wallets gestionadas de Pollar no firman instrucciones de programas propios. Por eso el servidor actúa como
-**operador** después de verificar la sesión del usuario. Mejora futura: quien tenga una wallet externa firma directamente.
+Pollar's managed wallets don't sign instructions for third-party programs, so the server acts as **operator** after
+verifying the user's session. Future work: users with an external wallet sign directly.
 
 ## Onchain
 
-- Programa: `pisquoc_escrow` (Anchor 1.0), Program ID `TLapaKt4y8UceChjqdrcSjruB13jA7feSqnN5MaBbxw` (**devnet**). Ver
-  [`anchor/README.md`](anchor/README.md).
-- Contrato: [`specs/001-pisquoc-mvp/contracts/program.md`](specs/001-pisquoc-mvp/contracts/program.md).
-- Tests: 11 tests LiteSVM con el reloj adelantado (`cd anchor && anchor build && cargo test`).
-- **Verificar un pago:** en la línea de tiempo de una misión, abrir "Verificar en el registro público". El explorer
-  muestra la instrucción `approve` con la transferencia de la bóveda a la cuenta del piloto. La cuenta `Mission` muestra
-  `funded`, `paid`, `pilot` y los hashes.
+- Program `pisquoc_escrow` (Anchor 1.0), Program ID `TLapaKt4y8UceChjqdrcSjruB13jA7feSqnN5MaBbxw` (**devnet**). See
+  [`anchor/README.md`](anchor/README.md) and the contract in
+  [`specs/001-pisquoc-mvp/contracts/program.md`](specs/001-pisquoc-mvp/contracts/program.md).
+- 11 LiteSVM tests with a warped clock (`cd anchor && anchor build && cargo test`), plus Vitest for the off-chain
+  logic (`npm test`).
+- **Verify a payout:** in a mission's timeline, open "Verify on the public ledger". The explorer shows the `approve`
+  instruction moving USDC from the vault to the pilot. The `Mission` account shows `funded`, `paid`, `pilot` and the
+  delivery hashes.
 
-## Qué es simulado y por qué
+## What is simulated, and why
 
-| Pieza | Estado | Motivo |
+| Piece | Status | Why |
 |---|---|---|
-| Yape / Plin / tarjeta | Simulado (`Donation.source = Simulated` onchain) | Pollar no tiene rampas PEN todavía |
-| Retiro a soles (Yape/BCP) | Simulado (evento offchain) | Pollar no tiene corredor PEN |
-| KYC | Pollar `<KycModal>` si hay proveedor para PE; si no, aprobación simulada por un admin | Cobertura de Perú no confirmada |
-| Login de demo | Usuarios demo sin Pollar (solo con `DEMO_MODE` + `DEMO_LOGIN`) | Respaldo si Pollar falla en vivo |
+| Identity check (KYC) | An admin approves it (labeled "simulated"); Pollar's `<KycModal>` is wired for when a provider covers Peru | Pollar's KYC coverage for Peru isn't confirmed |
+| Yape / Plin / card, withdrawal to soles | Off in production. Behind the `DEMO_FIAT_SIMULATED` flag: paid from the operator fund, recorded as `Donation.source = Simulated` | Pollar has no PEN on/off-ramp yet |
+| Demo users without login | Off in production. Behind `DEMO_MODE` + `DEMO_LOGIN` as a fallback if Pollar fails live | — |
+
+Everything else in production runs with real Pollar accounts and real transactions on Solana devnet.
+
+## Demo script (≈ 5 min, real accounts)
+
+**Before presenting**
+- Three Pollar accounts: a **creator** (also the admin, listed in `ADMIN_POLLAR_IDS`), a **pilot** and a **donor**.
+- Each wallet needs devnet USDC from [faucet.circle.com](https://faucet.circle.com) (Solana Devnet) and a little SOL
+  for network fees from [faucet.solana.com](https://faucet.solana.com). Pollar doesn't pay Solana fees for this app.
+- The pilot requests identity verification in My panel and the admin approves it in Admin. The pilot also adds their
+  drones in My panel.
+- Prepare one mission in each state, ticking **Demo mission** (admin only) so deadlines are minutes, not days: one
+  available, one in review and one paid. Record a backup video of the full flow.
+
+**On stage**
+1. **Map.** The map stays inside Peru and shows official alerts. Switch ES | EN.
+2. **Create.** As the creator, open an alert and choose "Create mission here": it comes prefilled. Choose Mapping,
+   limit drones and show the cm/px per model, mark two takeoff points, tick Demo mission and pay with the Pollar
+   account. The timeline links to the `deposit` in the explorer.
+3. **Bonus.** As the donor, add a bonus: it goes to the same vault.
+4. **Take.** As the pilot, take the mission choosing the drone, and download the plan (Litchi CSV for the Air 2S,
+   KML for DJI Pilot 2). The takeoff points have "Directions".
+5. **Deliver and get paid.** The pilot uploads the raw images; the creator approves and 50 % leaves the vault. Show
+   it in the explorer and in "My balance".
+6. **Orthomosaic.** The pilot uploads the orthomosaic with its bounds and date: the satellite-vs-drone slider appears.
+   The creator approves and the other 50 % is paid.
+7. **Rules nobody can skip.** A demo mission left unreviewed auto-approves within minutes (or anyone runs
+   `npx tsx scripts/crank.mts <mission id> <wallet.json>`).
+8. **Close.** Municipalities and NGOs as paying clients, direct signing with external wallets, and mainnet.
 
 ## Stack
 
-Next.js 16 (App Router) en Vercel · Supabase (Postgres + RLS, Storage, pg_cron + pg_net) · Pollar (login, wallets,
-`sendPayment`) · Solana devnet con `@solana/kit` y cliente Codama · Leaflet + Geoman · Firecrawl · shadcn/ui.
+Next.js 16 (App Router) on Vercel · Supabase (Postgres + RLS, Storage, pg_cron + pg_net) · Pollar (login, wallets,
+`sendPayment`) · Solana devnet with `@solana/kit` and a Codama client · Leaflet + Geoman · Firecrawl · shadcn/ui.
 
-## Correr localmente
+## Run locally
 
 ```bash
-cp .env.example .env.local          # completar Supabase, Pollar, operador, Firecrawl y secretos
+cp .env.example .env.local          # fill in Supabase, Pollar, operator, Firecrawl and secrets
 npm install
-npm test                            # Vitest (lógica off-chain)
+npm test                            # Vitest (off-chain logic)
 npm run dev
 ```
 
-**Programa** (en WSL, `/mnt/d/hacksol/anchor`): `anchor build && cargo test`, luego
+**Program** (in WSL, `/mnt/d/hacksol/anchor`): `anchor build && cargo test`, then
 `solana program deploy target/deploy/pisquoc_escrow.so --program-id target/deploy/pisquoc_escrow-keypair.json --url devnet`.
 
-**Operador y config** (en WSL):
+**Operator and config** (in WSL):
 
 ```bash
-npx tsx scripts/create-operator.mts ~/.config/solana/id.json            # imprime OPERATOR_SECRET_KEY una vez
+npx tsx scripts/create-operator.mts ~/.config/solana/id.json            # prints OPERATOR_SECRET_KEY once
 npx tsx scripts/initialize-config.mts ~/.config/solana/id.json <OPERATOR_ADDRESS>
-OPERATOR_SECRET_KEY=... npx tsx scripts/smoke-devnet.mts                 # requiere USDC devnet en el operador
+OPERATOR_SECRET_KEY=... npx tsx scripts/smoke-devnet.mts                 # needs devnet USDC on the operator
 ```
 
-El operador necesita USDC de devnet (faucet de Circle, mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) para el
-fondo de demo.
+The operator pays the fees for program instructions and needs devnet SOL.
 
-**Roles:** al entrar por primera vez cada usuario elige "Creo misiones" (crea, paga el vuelo y revisa) o "Vuelo y dono"
-(toma misiones y suma bonos). El creador paga el vuelo completo al publicar; las donaciones son un bono para el piloto.
-Si nadie toma la misión en 7 días, falla y todo se devuelve solo (al creador de inmediato, a cada donante tras 72 h si no
-reasignó). Ver `docs/superpowers/specs/2026-11-27-roles-y-financiamiento-design.md`.
+**Supabase:** apply `supabase/migrations/*.sql` (`supabase db push` or the SQL editor), or `supabase/setup.sql` in one
+go. The pg_cron jobs do nothing until Vault has `app_url` and `cron_secret`: load them with
+`npx tsx scripts/set-cron-config.mts <app url>` (uses the service role and `CRON_SECRET` from `.env.local`).
 
-**Demo:** `DEMO_DURATIONS` son seis valores en segundos: `pago,vuelo,orto,revisión,toma,reclamo` (por defecto
-`300,120,180,120,600,120`). El pago simulado del creador y los bonos simulados salen del fondo de USDC del operador.
+**Flags:** `DEMO_MODE` enables demo missions with short deadlines; `DEMO_DURATIONS` is six values in seconds:
+`payment,flight,ortho,review,take,claim` (default `300,120,180,120,600,120`). `DEMO_LOGIN` / `NEXT_PUBLIC_DEMO_LOGIN`
+and `DEMO_FIAT_SIMULATED` / `NEXT_PUBLIC_DEMO_FIAT_SIMULATED` turn on the simulated pieces above.
 
-**Supabase:** aplicar `supabase/migrations/*.sql` (`supabase db push` o el editor SQL). Los jobs de pg_cron no hacen
-nada hasta que Vault tenga `app_url` y `cron_secret`: cargarlos con `npx tsx scripts/set-cron-config.mts <url de la app>`
-(usa la service role y `CRON_SECRET` de `.env.local`).
+## Deploy on Vercel
 
-## Deploy en Vercel
-
-1. `npx vercel link` y luego `npx vercel env add` para cada variable de `.env.example`. Las `NEXT_PUBLIC_*` también hacen
-   falta en el build.
+1. `npx vercel link`, then `npx vercel env add` for each variable in `.env.example`. `NEXT_PUBLIC_*` are also needed at
+   build time.
 2. `npx vercel --prod`.
-3. `npx tsx scripts/set-cron-config.mts https://<url de producción>`. `CRON_SECRET` debe ser el mismo en Vercel. pg_cron
-   llama cada minuto a `/api/cron/tick` y cada hora a `/api/cron/alerts`.
+3. `npx tsx scripts/set-cron-config.mts https://<production url>`. `CRON_SECRET` must match on Vercel. pg_cron calls
+   `/api/cron/tick` every minute and `/api/cron/alerts` every hour.
 
-## Guion de la demo (≈ 5 min)
-
-1. Mapa con una alerta oficial: "Crear misión aquí" prellena la misión de mapeo.
-2. Entrar como **Admin demo**, "Cargar demo" y abrir una misión demo: Rosa ya pagó el vuelo y Lucía sumó un bono
-   (plazos de minutos).
-3. Entrar como **Lucía** y sumar otro bono. Entrar como **Diego**, tomar la misión, descargar el KML y subir las crudas.
-4. Entrar como **Rosa (creadora)** y aprobar: el 50 % sale de la bóveda y aparece en el explorer.
-5. Diego sube el ortomosaico real y aparece el deslizador satélite vs. dron con las fechas. Rosa aprueba y se paga el
-   otro 50 %.
-6. Una misión sin revisión: a los 2 minutos se auto-aprueba sola (o con `npx tsx scripts/crank.mts <id> <wallet>`).
-7. Cierre: municipalidades y ONGs como clientes (fase 2), firma directa con wallets externas y mainnet.
-
-Diseño, especificación y plan: [`specs/001-pisquoc-mvp/`](specs/001-pisquoc-mvp/) · Constitución:
-[`.specify/memory/constitution.md`](.specify/memory/constitution.md).
+Design docs: [`docs/superpowers/specs/`](docs/superpowers/specs/) · Spec, plan and tasks:
+[`specs/001-pisquoc-mvp/`](specs/001-pisquoc-mvp/) · Constitution: [`.specify/memory/constitution.md`](.specify/memory/constitution.md).

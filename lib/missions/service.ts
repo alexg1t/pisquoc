@@ -13,8 +13,12 @@ export type MissionRow = {
   area: GeoJSON.Polygon;
   hectares: number;
   altitude_m: number | null;
+  overlap_front_pct: number | null;
+  overlap_side_pct: number | null;
   goal_usdc: string;
   requires_license: boolean;
+  allowed_drones: string[] | null;
+  pilot_drone: string | null;
   demo: boolean;
   status: string;
   pilot_id: string | null;

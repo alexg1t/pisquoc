@@ -4,12 +4,14 @@ import { ApiError, json, parseBody, route } from "@/lib/api/http";
 import { requireRole, requireUser } from "@/lib/auth";
 import { db } from "@/lib/supabase/server";
 import { demoDurations } from "@/lib/env";
-import { hectares, validatePolygon } from "@/lib/geo/area";
+import { hectares, inPeru, validatePolygon } from "@/lib/geo/area";
 import { missionPda, vaultPda } from "@/lib/solana/pda";
 import { STANDARD_DURATIONS } from "@/lib/solana/instructions";
 import { createMissionIx } from "@/lib/solana/instructions";
 import { sendIxs } from "@/lib/solana/client";
 import { syncMissions } from "@/lib/solana/sync";
+import { DRONE_IDS } from "@/lib/drones";
+import { MAX_TAKEOFF_POINTS } from "@/lib/missions/types";
 
 const Body = z
   .object({
@@ -24,6 +26,16 @@ const Body = z
     overlapSidePct: z.number().int().min(50).max(90).optional(),
     alertId: z.string().uuid().optional(),
     demo: z.boolean().default(false),
+    /** Vacío o ausente = cualquier dron. */
+    allowedDrones: z.array(z.enum(DRONE_IDS, { message: "Dron desconocido" })).optional(),
+    /** Sugerencias de despegue del creador; el piloto decide. */
+    takeoffPoints: z
+      .array(
+        z.object({ lat: z.number(), lng: z.number(), note: z.string().trim().max(80).optional() })
+          .refine((p) => inPeru(p.lng, p.lat), { message: "El punto de despegue debe estar dentro de Perú" }),
+      )
+      .max(MAX_TAKEOFF_POINTS, { message: "Como máximo 3 puntos de despegue" })
+      .default([]),
   })
   .refine((b) => b.type !== "mapping" || (b.altitudeM && b.overlapFrontPct && b.overlapSidePct), {
     message: "El mapeo necesita altura y traslapes",
@@ -64,6 +76,8 @@ export const POST = route(async (req: Request) => {
     requires_license: b.requiresLicense,
     demo: b.demo,
     alert_id: b.alertId ?? null,
+    allowed_drones: b.allowedDrones?.length ? [...new Set(b.allowedDrones)] : null,
+    takeoff_points: b.takeoffPoints.map((p) => ({ lat: p.lat, lng: p.lng, ...(p.note ? { note: p.note } : {}) })),
   });
   if (error) throw error;
 

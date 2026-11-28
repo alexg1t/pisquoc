@@ -2,7 +2,7 @@ import "server-only";
 import { generateKeyPairSigner } from "@solana/kit";
 import { db } from "@/lib/supabase/server";
 import { ApiError } from "@/lib/api/http";
-import { addressInVerified, verifyPollarToken } from "@/lib/pollar/server";
+import { pollarSolanaWallets, verifyPollarToken } from "@/lib/pollar/server";
 import { flag } from "@/lib/env";
 
 export type Profile = {
@@ -16,6 +16,8 @@ export type Profile = {
   license_file_path: string | null;
   is_admin: boolean;
   role: "creator" | "member" | null;
+  /** Ids de lib/drones.ts. */
+  drones: string[];
 };
 
 const admins = () => (process.env.ADMIN_POLLAR_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -55,7 +57,7 @@ export async function requireUser(req: Request): Promise<Profile> {
   const hint = req.headers.get("x-solana-address") ?? "";
   let address = existing?.solana_address as string | undefined;
   if (!address || (hint && hint !== address)) {
-    if (!hint || !addressInVerified(user.raw, hint)) {
+    if (!hint || !(await pollarSolanaWallets(user.userId)).includes(hint)) {
       throw new ApiError(403, "WALLET_NOT_LINKED", "No se pudo verificar tu wallet de Pollar");
     }
     address = hint;
